@@ -75,6 +75,8 @@ The system uses:
   Live card-height changes anchor the first visible headline while idle, with
   user scrolling and viewport changes taking priority.
   Cards offer Summarize for untouched stories and Retry summary for failures.
+  Original-source links leave summary read status untouched; completed cards
+  display Summary read after the summary detail is opened.
   Vitest covers component behavior
   and Playwright exercises the complete flow in local Chrome against isolated
   real API data.
@@ -100,6 +102,36 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Separate original-source opens from summary read status (2026-10-25)
+
+The user approved stopping original-source links from writing read_at and
+renaming the badge to Summary read. Feed source links are now ordinary external
+anchors without click or middle-click read mutations. Their unused read-writing,
+optimistic timestamp merge and read-error/retry state have been removed. Only
+completed cards can show Summary read and the softer headline color; incomplete
+cards with older source-open timestamps do not claim a summary was read.
+Detail retains its first-open write, retry, simultaneous Facts/Analysis typing
+and reduced-motion behavior, with the new badge text.
+
+No database reset, schema migration, endpoint shape or backend behavior change
+was needed. Existing timestamps are preserved: old source and summary opens
+were indistinguishable, so completed historical marks cannot be reliably
+reclassified. New source clicks leave unread summaries eligible for typing.
+README documents these semantics and the historical limitation.
+
+Verification: all 20 focused Feed/Detail tests pass, including normal/middle/
+Ctrl-click source opens across unrequested/pending/failed states, unchanged
+read state after polling, legacy incomplete marks, completed badges, detail
+read persistence/retry and first-open typing. The updated real-API Chrome full
+flow passes on isolated ports (one selected test, 29.7s): original opens retain
+null read_at after reload; summary badges persist, source navigation works and
+typing/return-position behavior remains. Mobile feed and typing screenshots
+were visually inspected. Full unrelated suites/build are left to CI after a
+future push. Tests exited, no test-owned processes remain and isolated ports
+18000/15173 are closed. Existing dev listeners 8000/5173 are preserved. No live
+AI call or real article/preference reset was used. The user approved committing
+and pushing this change on chunny22/frontend.
 
 ### Prevent responsive padding animation from invalidating the reading anchor (2026-10-25)
 

@@ -28,7 +28,7 @@ describe('reading article summaries', () => {
 
   it('marks a directly opened summary after it successfully loads', async () => {
     renderDetail()
-    expect(await screen.findByText('Read', { exact: true })).toBeVisible()
+    expect(await screen.findByText('Summary read', { exact: true })).toBeVisible()
     await waitFor(() => expect(screen.getByText('Facts remain visible.')).toBeVisible())
     expect(markArticleRead).toHaveBeenCalledExactlyOnceWith('1')
   })
@@ -37,10 +37,10 @@ describe('reading article summaries', () => {
     markArticleRead.mockRejectedValueOnce(new Error('Offline'))
     renderDetail()
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save read status')
-    expect(screen.queryByText('Read', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Facts remain visible.')).toBeVisible())
     fireEvent.click(screen.getByRole('button', { name: 'Retry saving read status' }))
-    expect(await screen.findByText('Read', { exact: true })).toBeVisible()
+    expect(await screen.findByText('Summary read', { exact: true })).toBeVisible()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -52,7 +52,7 @@ describe('reading article summaries', () => {
     view.unmount()
     getArticle.mockResolvedValue({ ...article, read_at: '2026-10-09T12:00:00Z' })
     renderDetail()
-    await waitFor(() => expect(screen.getByText('Read', { exact: true })).toBeVisible())
+    await waitFor(() => expect(screen.getByText('Summary read', { exact: true })).toBeVisible())
     expect(markArticleRead).not.toHaveBeenCalled()
   })
 
@@ -73,7 +73,7 @@ describe('reading article summaries', () => {
     expect(visible).toHaveLength(2)
     expect(visible[0].textContent).toBe('')
     expect(visible[1].textContent).toBe('')
-    expect(screen.getByText('Read', { exact: true })).toBeVisible()
+    expect(screen.getByText('Summary read', { exact: true })).toBeVisible()
     expect(screen.getByRole('link', { name: /Read full article/ })).toBeVisible()
     await act(async () => { await vi.advanceTimersByTimeAsync(120) })
     expect(visible[0].textContent.length).toBeGreaterThan(0)

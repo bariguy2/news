@@ -179,34 +179,39 @@ describe('feed polling', () => {
     expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'new')
   })
 
-  it('marks original-source opens as read and preserves the badge during polling', async () => {
+  it.each(['unrequested', 'pending', 'failed'])('leaves a %s summary unread after original-source clicks and polling', async (status) => {
     const article = { id: 30, title: 'Original-only story', source: 'Tech Source', category: 'Tech',
-      published_at: null, url: 'https://example.com/original', summary_status: 'unrequested', read_at: null }
+      published_at: null, url: 'https://example.com/original', summary_status: status, read_at: null }
     getArticles.mockReset().mockResolvedValue([article])
     markArticleRead.mockResolvedValue({ read_at: '2026-10-09T12:00:00Z' })
     render(<MemoryRouter><Feed /></MemoryRouter>)
     await act(async () => {})
-    expect(screen.queryByText('Read', { exact: true })).not.toBeInTheDocument()
-    await act(async () => { fireEvent.click(screen.getByRole('link', { name: /Read original/ })) })
-    expect(markArticleRead).toHaveBeenCalledWith(30)
-    expect(screen.getByText('Read', { exact: true })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Summarize: Original-only story' })).toBeVisible()
+    const source = screen.getByRole('link', { name: /Read original/ })
+    expect(source).toHaveAttribute('href', article.url)
+    expect(source).toHaveAttribute('target', '_blank')
+    await act(async () => {
+      fireEvent.click(source)
+      fireEvent(source, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+      fireEvent.click(source, { ctrlKey: true })
+    })
+    expect(markArticleRead).not.toHaveBeenCalled()
+    expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
     await act(async () => { await vi.advanceTimersByTimeAsync(POPULATED_FEED_POLL_MS) })
-    expect(screen.getByText('Read', { exact: true })).toBeVisible()
+    expect(markArticleRead).not.toHaveBeenCalled()
+    expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
+    expect(source.closest('.story-card')).not.toHaveClass('story-card-read')
   })
 
-  it('does not claim an article is read when saving fails and offers retry', async () => {
-    getArticles.mockReset().mockResolvedValue([{ id: 31, title: 'Offline story', source: 'Tech Source', category: 'Tech',
-      published_at: null, url: 'https://example.com/offline', summary_status: 'pending' }])
-    markArticleRead.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ read_at: '2026-10-09T12:00:00Z' })
+  it('shows Summary read only for completed summaries, even with legacy read timestamps', async () => {
+    const legacy = { id: 31, title: 'Original opened earlier', source: 'Tech Source', category: 'Tech',
+      published_at: null, url: 'https://example.com/legacy', summary_status: 'unrequested', read_at: '2026-10-09T12:00:00Z' }
+    getArticles.mockReset().mockResolvedValue([legacy, { ...legacy, id: 32, title: 'A read summary', summary_status: 'done' }])
     render(<MemoryRouter><Feed /></MemoryRouter>)
     await act(async () => {})
-    await act(async () => { fireEvent.click(screen.getByRole('link', { name: /Read original/ })) })
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not save read status')
-    expect(screen.queryByText('Read', { exact: true })).not.toBeInTheDocument()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry saving read status' })) })
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByText('Read', { exact: true })).toBeVisible()
+    expect(screen.getAllByText('Summary read', { exact: true })).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Open summary: A read summary' })).toHaveClass('story-card-read')
+    expect(screen.getByRole('heading', { name: legacy.title }).closest('.story-card')).not.toHaveClass('story-card-read')
+    expect(markArticleRead).not.toHaveBeenCalled()
   })
 
   it('enables a summary in place immediately, preserves order through polling, and sorts on return', async () => {

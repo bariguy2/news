@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getArticles, getPreferences, requestSummary, markArticleRead } from '../api.js'
+import { getArticles, getPreferences, requestSummary } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import ArticleProgress from '../components/ArticleProgress.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
@@ -15,7 +15,7 @@ function StoryCardContent({ article }) {
     <>
       <div className="story-meta">
         <span className="category-badge">{article.category}</span>
-        {article.read_at && <span className="read-badge">Read</span>}
+        {article.summary_status === 'done' && article.read_at && <span className="read-badge">Summary read</span>}
         <span>{article.source}</span>
         <span aria-hidden="true">·</span>
         <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
@@ -38,8 +38,6 @@ function Feed({ savedView }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [requesting, setRequesting] = useState({})
   const [requestErrors, setRequestErrors] = useState({})
-  const [readErrors, setReadErrors] = useState({})
-  const savedReads = useRef({})
   const refreshArticles = useRef(() => {})
   const summaryUpdates = useRef({ revision: 0, articles: {} })
   const listRef = useRef(null)
@@ -102,19 +100,6 @@ function Feed({ savedView }) {
     return () => window.clearTimeout(timer)
   }, [search])
 
-  async function recordRead(article) {
-    if (article.read_at) return
-    try {
-      const result = await markArticleRead(article.id)
-      savedReads.current[article.id] = result.read_at
-      setArticles((previous) => previous.map((item) => item.id === article.id
-        ? { ...item, read_at: result.read_at } : item))
-      setReadErrors((previous) => ({ ...previous, [article.id]: '' }))
-    } catch {
-      setReadErrors((previous) => ({ ...previous, [article.id]: 'Could not save read status.' }))
-    }
-  }
-
   async function summarizeArticle(article) {
     if (requesting[article.id]) return
     setRequesting((previous) => ({ ...previous, [article.id]: true }))
@@ -161,7 +146,6 @@ function Feed({ savedView }) {
         const resolved = result.map((item) => {
           const update = summaryUpdates.current.articles[item.id]
           return { ...item,
-            ...(savedReads.current[item.id] ? { read_at: savedReads.current[item.id] } : {}),
             ...(item.summary_status === 'pending' && update?.revision > requestRevision
               ? { summary_status: update.status } : {}),
           }
@@ -285,7 +269,7 @@ function Feed({ savedView }) {
       {!loading && !error && articles.length > 0 && (
         <section className="story-list" aria-label="Headlines" ref={listRef}>
           {articles.map((article) => article.summary_status !== 'done' ? (
-            <article className={`story-card story-card-pending${article.read_at ? ' story-card-read' : ''}`} key={article.id} data-article-id={article.id}>
+            <article className="story-card story-card-pending" key={article.id} data-article-id={article.id}>
               <StoryCardContent article={article} />
               <p className="summary-pending" aria-live="polite">
                 {article.summary_status === 'pending' ? 'Summary in progress'
@@ -306,16 +290,11 @@ function Feed({ savedView }) {
                   </button>
                 )}
                 <a className="story-original-link" href={article.url} target="_blank" rel="noopener noreferrer"
-                  aria-label={`Read original at ${article.source}`}
-                  onClick={() => recordRead(article)}
-                  onAuxClick={(event) => { if (event.button === 1) recordRead(article) }}>
+                  aria-label={`Read original at ${article.source}`}>
                   Read original<span className="story-original-provider"> at {article.source}</span> <span aria-hidden="true">↗</span>
                 </a>
               </div>
               {requestErrors[article.id] && <p role="alert">{requestErrors[article.id]}</p>}
-              {readErrors[article.id] && <div role="alert"><p>{readErrors[article.id]}</p>
-                <button type="button" className="secondary-button" onClick={() => recordRead(article)}>Retry saving read status</button>
-              </div>}
             </article>
           ) : (
             <Link

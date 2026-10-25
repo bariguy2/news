@@ -110,7 +110,7 @@ function Detail() {
           <div className="story-meta">
             <div className="detail-badges">
               <span className="category-badge">{article.category}</span>
-              {article.read_at && <span className="read-badge">Read</span>}
+              {article.read_at && <span className="read-badge">Summary read</span>}
             </div>
             <div className="detail-byline">
               <span>{article.source}</span>
