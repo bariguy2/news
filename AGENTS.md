@@ -101,6 +101,32 @@ Important invariants:
 
 ## Current status
 
+### Larger standalone link targets (2026-10-24)
+
+The user requested W3C's enhanced target-size guidance (WCAG 2.2 SC 2.5.5,
+Level AAA: 44×44 CSS pixels, with exceptions for inline and equivalent targets).
+Back and Read original links now have explicit 44px minimum width/height and
+real clickable padding at all breakpoints. Source/button links have a 44px
+minimum width and a minimum height of max(44px, 3rem). Read original links wrap
+long provider names on desktop and retain the compact mobile label. Hover and
+visible keyboard focus styles make link boundaries easier to identify; completed
+cards retain their existing whole-card target and now have explicit focus styling.
+This targets standalone links only and is not a claim of full WCAG AAA conformance.
+
+Following the user's local-check preference, only the focused Chrome sizing/hit
+check was run; full unit/build/E2E suites are left to CI after a future push.
+The new link-targets.spec.js is automatically discovered by the existing E2E
+job and passes at 320/390/430/1280px. It measures both dimensions, checks adjacent
+summary/source actions do not overlap and pages do not overflow, activates source
+and Back links through their padding, and verifies actual keyboard focus. An
+initial assertion used programmatic pointer-mode focus, which correctly did not
+trigger :focus-visible; the check now uses Shift+Tab navigation. Progress is a
+deterministic fixture, with no live AI or application-data writes. Mobile and
+desktop screenshots were visually inspected. The check exits normally and
+isolated test ports 18000/15173 are closed; existing development services remain.
+No backend, schema, dependency or CI workflow changes are needed. The user
+approved committing and pushing this change on chunny22/frontend.
+
 ### Mobile summary reading layout (2026-10-24)
 
 At the user's request, the article detail screen now uses more of a narrow

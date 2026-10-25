@@ -271,6 +271,11 @@ indented Analysis panel. Back navigation has a 44px minimum touch target, and
 the original-source button wraps long provider names without horizontal scroll.
 First-open typing and saved read status work as before.
 
+Standalone feed/source/back links use at least 44×44 CSS-pixel targets following
+[WCAG 2.2 Target Size (Enhanced), SC 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced).
+Back and Read original links include clickable padding at every screen size;
+neighboring actions wrap as needed and show visible keyboard focus.
+
 Use **Search articles** at the top of the feed to find fetched stories in your
 selected categories. Search ignores letter case and matches a literal phrase
 in titles, sources, categories, RSS excerpts, and available FACTS/IMPACT summaries.

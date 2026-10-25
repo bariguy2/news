@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test'
+
+test('standalone links offer 44px targets without overlapping adjacent actions', async ({ page, context }) => {
+  const detail = {
+    id: 9901, title: 'Ready article', source: 'Example Source', category: 'Tech',
+    published_at: null, url: 'https://example.com/ready', summary_status: 'done',
+    summary_facts: 'Verified facts for a readable article.', summary_impact: 'Analysis of why the story matters.',
+    read_at: '2026-10-24T12:00:00Z', summary_version_id: 'target-fixture',
+  }
+  const rows = [detail,
+    { ...detail, id: 9902, title: 'Choose an article', url: 'https://example.com/choose', summary_status: 'unrequested' },
+    { ...detail, id: 9903, title: 'Retry an article', summary_status: 'failed' },
+  ]
+  await page.route('**/api/preferences', (route) => route.fulfill({ json: {
+    onboarded: true, selected_categories: ['Tech'],
+  } }))
+  await page.route((url) => url.pathname === '/api/articles', (route) => route.fulfill({ json: rows }))
+  await page.route('**/api/articles/9901', (route) => route.fulfill({ json: detail }))
+  await page.route('**/api/articles/9903/progress', (route) => route.fulfill({ json: {
+    stage: 'failed', percentage: 0, elapsed_seconds: 0, estimated: false,
+  } }))
+  await context.route('https://example.com/choose', (route) => route.fulfill({
+    contentType: 'text/html', body: '<h1>Original article</h1>',
+  }))
+  await page.goto('/feed')
+  await expect(page.getByRole('heading', { name: 'Choose an article' })).toBeVisible()
+  for (const width of [320, 390, 430, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const targets = page.locator('a, button')
+    for (const target of await targets.all()) {
+      const box = await target.boundingBox()
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+    }
+    for (const actions of await page.locator('.story-card-actions').all()) {
+      const button = await actions.getByRole('button').boundingBox()
+      const link = await actions.getByRole('link').boundingBox()
+      const overlapWidth = Math.max(0, Math.min(button.x + button.width, link.x + link.width) - Math.max(button.x, link.x))
+      const overlapHeight = Math.max(0, Math.min(button.y + button.height, link.y + link.height) - Math.max(button.y, link.y))
+      expect(overlapWidth * overlapHeight).toBe(0)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: `test-results/news-link-targets-${width}.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  const original = page.locator('.story-card').filter({ has: page.getByRole('heading', { name: 'Choose an article' }) })
+    .getByRole('link', { name: 'Read original at Example Source' })
+  await original.scrollIntoViewIfNeeded()
+  const popupPromise = page.waitForEvent('popup')
+  // Click the left padding, outside the link's text.
+  await original.click({ position: { x: 4, y: 22 } })
+  const popup = await popupPromise
+  await expect(popup).toHaveURL('https://example.com/choose')
+  await popup.close()
+  await page.getByRole('link', { name: 'Open summary: Ready article' }).click()
+  const back = page.getByRole('link', { name: 'Your briefing' })
+  await expect(back).toBeVisible()
+  for (const width of [320, 390, 430, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const link of await page.getByRole('link').all()) {
+      const box = await link.boundingBox()
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+    }
+  }
+  await page.getByRole('link', { name: /Read full article at/ }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(back).toBeFocused()
+  await expect(back).toHaveCSS('outline-style', 'solid')
+  await back.click({ position: { x: 4, y: 22 } })
+  await expect(page).toHaveURL(/\/feed$/)
+})
