@@ -344,7 +344,7 @@ h1 {
   border-radius: 1rem;
   background: var(--paper);
   text-decoration: none;
-  transition: 160ms ease;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
 .story-card:not(.story-card-pending):hover {
@@ -674,7 +674,6 @@ h1 {
   .story-card {
     padding: 1rem;
     border-radius: 0.85rem;
-    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
   }
   .story-card h2 {
     margin: 0.65rem 0 0.8rem;

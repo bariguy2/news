@@ -101,6 +101,25 @@ Important invariants:
 
 ## Current status
 
+### Prevent responsive padding animation from invalidating the reading anchor (2026-10-25)
+
+GitHub run 40160509132 passes mobile return after 67fb36f, but desktop return
+still differs by 32px. The trace shows the card is measured immediately after
+resizing from mobile to desktop, before Playwright waits for it to settle and
+clicks. Desktop's transition: 160ms ease animates padding from the mobile 1rem
+to desktop 2rem; the old mobile-only property list does not cover that direction.
+This is a real layout transition issue, not a reason to relax anchor tolerance.
+
+Card transitions are now restricted to border-color, box-shadow and transform
+at every width. Responsive padding/radius changes are immediate; hover effects
+remain. The link-target check now asserts that no padding/margin/dimension CSS
+transition is active while resizing. All three selected Chrome checks pass:
+link targets/header, full onboarding/source/typing/read/return flow, and stable
+live-card scrolling (25.1s). Full unit/build checks remain delegated to GitHub
+CI after the user-authorized push. No dependencies or backend changes were
+needed; test fixtures use isolated data and no live AI. Test processes exited,
+isolated ports 18000/15173 are closed, and dev listeners 8000/5173 remain.
+
 ### Follow-up CI scroll-bound assertion (2026-10-24)
 
 The user authorized committing/pushing the E2E correction. Commit a9ae096

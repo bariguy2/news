@@ -26,6 +26,12 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
   await expect(page.getByRole('heading', { name: 'Choose an article' })).toBeVisible()
   for (const width of [320, 390, 430, 1280]) {
     await page.setViewportSize({ width, height: 844 })
+    const layoutAnimating = await page.locator('.story-card').first().evaluate((element) => {
+      element.getBoundingClientRect()
+      return element.getAnimations().some((animation) => animation instanceof CSSTransition
+        && /padding|margin|width|height/.test(animation.transitionProperty))
+    })
+    expect(layoutAnimating).toBe(false)
     const header = await page.locator('.feed-header').boundingBox()
     const title = await page.getByRole('heading', { name: 'Your briefing', exact: true }).boundingBox()
     const profile = await page.getByRole('button', { name: 'Profile', exact: true }).boundingBox()
