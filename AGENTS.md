@@ -101,6 +101,43 @@ Important invariants:
 
 ## Current status
 
+### Mobile summary reading layout (2026-10-24)
+
+At the user's request, the article detail screen now uses more of a narrow
+viewport for reading. Below the existing 44rem breakpoint, page/article padding
+is reduced, headlines use a smaller size with 1.15 line height, and summary
+paragraphs/lists use 1.0625rem (17px at the default root size) text with 1.75 line
+height and clearer paragraph/list spacing. Analysis retains its tinted panel
+with less inset padding. Metadata groups badges and source/date separately.
+The Back link has a 44px minimum target; the full-width original-source button
+wraps long names and both links have visible keyboard focus. Bottom padding
+accounts for the safe area. Desktop reading typography is retained.
+
+This frontend-only extension to plan step 10 preserves first-open Facts/Analysis
+typing, reduced motion, read persistence, summary/source behavior and restored
+feed position. It introduces no backend, database, retention, dependencies or
+pipeline changes. In particular, the earlier discussion of retention is not
+implemented by this layout change.
+
+Verification: all nine focused Detail/TypingPreview tests pass and the production
+build passes (36 modules). The first test attempt was blocked by sandbox temp-file
+permissions; rerunning outside the sandbox passed. All three Chrome E2E checks
+pass using isolated ports 18000/15173. New deterministic detail fixtures verify
+320/390/430px layouts, body size/line height, available reading width, 44px link
+targets, keyboard focus, long unbroken text, and no horizontal overflow with
+200% root text size. The existing full API flow verifies typing/layout reservation,
+read state, source navigation and feed return behavior. Desktop, 320px, 390px
+and enlarged-text screenshots were visually inspected. These are desktop Chrome
+viewport checks, not physical phone or Safari verification. No live AI call or
+real article/preference reset was used, and backend tests were not rerun for
+this layout change. Test commands exited, isolated ports 18000/15173 are closed,
+and no test server or Vitest worker remains. Existing dev listeners 8000/5173
+are preserved. The user approved committing and pushing this change on
+chunny22/frontend with the message "Improved reading layout for mobile environment".
+For future changes, the user prefers local visual checks for styling and CI
+for automated suites after pushing; use targeted local tests when behavior
+changes or bug investigation need immediate verification.
+
 ### Prevent live feed height changes from shifting the reading position (2026-10-24)
 
 At the user's request, useStableFeedScroll now keeps the first visible headline

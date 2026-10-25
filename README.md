@@ -265,6 +265,12 @@ scrolling take priority, as does resizing the viewport. Corrections are instant
 and stop at the available scroll bounds; if the anchored article disappears,
 the feed picks a new visible anchor without jumping back to the old article.
 
+On phone-sized screens, summary details use wider reading space, a smaller
+headline, 17px body text with comfortable paragraph/list spacing, and a less
+indented Analysis panel. Back navigation has a 44px minimum touch target, and
+the original-source button wraps long provider names without horizontal scroll.
+First-open typing and saved read status work as before.
+
 Use **Search articles** at the top of the feed to find fetched stories in your
 selected categories. Search ignores letter case and matches a literal phrase
 in titles, sources, categories, RSS excerpts, and available FACTS/IMPACT summaries.

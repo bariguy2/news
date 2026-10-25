@@ -502,6 +502,21 @@ h1 {
   border-bottom: 1px solid var(--line);
 }
 
+.detail-badges,
+.detail-byline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.detail-page .back-link:focus-visible,
+.detail-page .source-link:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .detail-header h1 {
   margin: 1.25rem 0 0;
   font-size: clamp(2.4rem, 7vw, 4.8rem);
@@ -580,6 +595,57 @@ h1 {
   .summary-article {
     border-radius: 1rem;
   }
+
+  .detail-page {
+    width: calc(100% - 1.5rem);
+    padding-top: 1rem;
+    padding-bottom: max(2rem, env(safe-area-inset-bottom));
+  }
+  .detail-page .back-link {
+    align-items: center;
+    min-height: 2.75rem;
+    margin-bottom: 1rem;
+  }
+  .summary-article { padding: clamp(1rem, 4vw, 1.5rem); }
+  .detail-header { padding-bottom: 1.5rem; }
+  .detail-header .story-meta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.65rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .detail-byline > span:first-child { max-width: 100%; }
+  .detail-byline time { white-space: nowrap; }
+  .detail-header h1 {
+    margin-top: 1rem;
+    font-size: clamp(1.8rem, 6.5vw, 2.4rem);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .detail-page .facts-section,
+  .detail-page .impact-panel { margin-top: 1.5rem; }
+  .detail-page .section-label { margin-bottom: 0.5rem; }
+  .detail-page .facts-section h2,
+  .detail-page .impact-panel h2 { font-size: 1.5rem; line-height: 1.2; }
+  .detail-page .summary-content p,
+  .detail-page .summary-content ul {
+    font-size: 1.0625rem;
+    line-height: 1.75;
+    margin-bottom: 1.15em;
+  }
+  .detail-page .summary-content ul { padding-left: 1.2rem; }
+  .detail-page .summary-content li + li { margin-top: 0.75em; }
+  .detail-page .summary-content > :last-child { margin-bottom: 0; }
+  .detail-page .impact-panel { padding: 1rem; border-left-width: 3px; border-radius: 0 0.75rem 0.75rem 0; }
+  .detail-page .source-link {
+    margin-top: 1.5rem;
+    border-radius: 0.75rem;
+    line-height: 1.5;
+    text-align: center;
+  }
+  .detail-page .source-link > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .detail-page .source-link > span[aria-hidden] { flex-shrink: 0; }
 
   .story-list { gap: 0.65rem; }
   .story-card {

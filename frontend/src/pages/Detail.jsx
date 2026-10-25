@@ -108,11 +108,15 @@ function Detail() {
       <article className="summary-article">
         <header className="detail-header">
           <div className="story-meta">
-            <span className="category-badge">{article.category}</span>
-            {article.read_at && <span className="read-badge">Read</span>}
-            <span>{article.source}</span>
-            <span aria-hidden="true">·</span>
-            <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
+            <div className="detail-badges">
+              <span className="category-badge">{article.category}</span>
+              {article.read_at && <span className="read-badge">Read</span>}
+            </div>
+            <div className="detail-byline">
+              <span>{article.source}</span>
+              <span aria-hidden="true">·</span>
+              <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
+            </div>
           </div>
           <h1>{article.title}</h1>
           {readError && <div role="alert"><p>{readError}</p>
@@ -127,7 +131,7 @@ function Detail() {
           impact={<SummaryContent text={article.summary_impact} />} />}
 
         <a className="source-link" href={article.url} target="_blank" rel="noopener noreferrer">
-          Read full article at {article.source} <span aria-hidden="true">↗</span>
+          <span>Read full article at {article.source}</span> <span aria-hidden="true">↗</span>
         </a>
       </article>
     </main>
