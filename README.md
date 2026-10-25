@@ -258,6 +258,13 @@ position is used instead. Summary pages open at the top. Clearing/changing the
 search clears the old position. This view state stays in memory within the open
 app; a full page reload resets it, and no article data is cached for restoration.
 
+While reading the feed, background changes to card height also preserve the
+first visible headline's screen position. This covers completion indicators,
+progress/error panels and other card layout changes. Touch, wheel and keyboard
+scrolling take priority, as does resizing the viewport. Corrections are instant
+and stop at the available scroll bounds; if the anchored article disappears,
+the feed picks a new visible anchor without jumping back to the old article.
+
 Use **Search articles** at the top of the feed to find fetched stories in your
 selected categories. Search ignores letter case and matches a literal phrase
 in titles, sources, categories, RSS excerpts, and available FACTS/IMPACT summaries.

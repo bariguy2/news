@@ -304,3 +304,60 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await page.reload()
   await expect(page.getByText('Requested facts are ready.')).toBeVisible()
 })
+
+test('live card height changes keep the reading headline steady on mobile', async ({ page }) => {
+  let complete = false
+  let rejectSummary
+  const rows = Array.from({ length: 20 }, (_, index) => ({ id: index + 1,
+    title: `Mobile reading story ${index + 1}`, source: 'Example Source', category: 'Tech',
+    published_at: '2026-10-24T12:00:00Z', url: `https://example.com/mobile-${index + 1}`,
+    summary_status: index === 0 ? 'pending' : 'unrequested', read_at: null }))
+  await page.setViewportSize({ width: 390, height: 600 })
+  await page.clock.install()
+  await page.route('**/api/preferences', (route) => route.fulfill({ json: { onboarded: true, selected_categories: ['Tech'] } }))
+  await page.route((url) => url.pathname === '/api/articles', (route) => route.fulfill({
+    json: rows.map((row) => row.id === 1 && complete ? { ...row, summary_status: 'done' } : row),
+  }))
+  await page.route('**/api/articles/1/progress', (route) => route.fulfill({ json: {
+    stage: complete ? 'done' : 'summarizing', percentage: complete ? 100 : 40,
+    elapsed_seconds: 5, estimated: !complete,
+  } }))
+  await page.route('**/api/articles/2/summarize', async (route) => {
+    await new Promise((resolve) => { rejectSummary = resolve })
+    await route.fulfill({ status: 503, json: { detail: 'Fixture request failed' } })
+  })
+  await page.goto('/feed')
+  await page.getByRole('button', { name: 'Summarize: Mobile reading story 2', exact: true }).click()
+  try {
+    await expect.poll(() => Boolean(rejectSummary)).toBe(true)
+    const reading = page.getByRole('heading', { name: 'Mobile reading story 7', exact: true })
+    await reading.scrollIntoViewIfNeeded()
+    await page.clock.runFor(250)
+    await expect(page.locator('.story-list')).toHaveCSS('overflow-anchor', 'none')
+    const offset = (await reading.boundingBox()).y
+    const before = await page.evaluate(() => window.scrollY)
+    await page.screenshot({ path: 'test-results/news-stable-scroll-before.png' })
+
+    complete = true
+    await page.clock.runFor(1_000)
+    await expect(page.getByRole('link', { name: 'Open summary: Mobile reading story 1' })).toBeAttached()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(before)
+    await expect.poll(async () => Math.abs((await reading.boundingBox()).y - offset)).toBeLessThan(2)
+    await page.screenshot({ path: 'test-results/news-stable-scroll-complete.png' })
+
+    const afterCompletion = await page.evaluate(() => window.scrollY)
+    rejectSummary()
+    await expect(page.getByRole('alert')).toHaveText('Could not request a summary. Please try again.')
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(afterCompletion)
+    await expect.poll(async () => Math.abs((await reading.boundingBox()).y - offset)).toBeLessThan(2)
+    await page.screenshot({ path: 'test-results/news-stable-scroll-error.png' })
+
+    const beforeWheel = await page.evaluate(() => window.scrollY)
+    await page.mouse.wheel(0, 240)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(beforeWheel)
+    await page.clock.runFor(250)
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(beforeWheel)
+  } finally {
+    rejectSummary?.()
+  }
+})

@@ -72,6 +72,8 @@ The system uses:
   search adopts the API's summarized-first ordering. New arrivals append below.
   App-local view state preserves feed search and an article-relative scroll
   position across summary navigation; full reload clears that view state.
+  Live card-height changes anchor the first visible headline while idle, with
+  user scrolling and viewport changes taking priority.
   Cards offer Summarize for untouched stories and Retry summary for failures.
   Vitest covers component behavior
   and Playwright exercises the complete flow in local Chrome against isolated
@@ -98,6 +100,41 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Prevent live feed height changes from shifting the reading position (2026-10-24)
+
+At the user's request, useStableFeedScroll now keeps the first visible headline
+at its current viewport offset while background cards grow or shrink. It
+observes card/list border-box sizes and DOM replacements, resolving anchors by
+article ID so completion can replace a pending card without losing the anchor.
+Corrections use the measured offset delta, not an old absolute scroll position.
+Native list anchoring is disabled only while the custom observer is active to
+avoid double corrections; unsupported observer APIs retain native behavior.
+
+The hook captures fresh anchors during scrolling, pauses adjustment during
+pointer gestures, wheel/scroll-key input and resizing, and waits for 200ms of
+input quiet before resuming. It leaves the top of the feed at the top, respects
+browser scroll bounds and recaptures if the anchor is removed. Timers, observers,
+listeners and the prior overflow-anchor style are cleaned up on view changes
+or unmount. Existing stable ordering, search, return-position restoration,
+summary availability and mobile completion rings remain intact. This is a
+frontend-only plan extension with no backend, schema, AI or dependency change.
+
+Verification: 20 focused scroll-hook/Feed/App tests pass, covering growth and
+shrinkage, no duplicate adjustment, user scrolling, resizing, top-of-feed,
+removed anchors, cleanup and missing-observer fallback plus prior navigation.
+Production build passes (36 modules). Both Chrome E2E tests pass: the existing
+real API flow covers onboarding, requests, progress, mobile cards, typing,
+search and Back restoration; a new UI-focused test uses deterministic route
+fixtures for a summary completing and a delayed request failing above the
+visible mobile headline. It verifies raw scroll compensation, headline position
+within two pixels, disabled native anchoring and normal wheel scrolling. The
+before/completion/error viewport screenshots were visually inspected and show
+the same reading position. No physical phone/Safari check or backend test rerun
+was performed for this change. Test-owned processes exited, ports 18000/15173
+are closed, and existing dev listeners 8000/5173 remain. No live AI calls or
+application resets were used. The user approved committing and pushing this
+change on chunny22/frontend after review.
 
 ### Preserve feed search and reading position (2026-10-24)
 

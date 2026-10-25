@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getArticles, getPreferences, requestSummary, markArticleRead } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import ArticleProgress from '../components/ArticleProgress.jsx'
+import useStableFeedScroll from '../useStableFeedScroll.js'
 
 
 export const EMPTY_FEED_POLL_MS = 5_000
@@ -68,6 +69,8 @@ function Feed({ savedView }) {
     window.scrollTo({ top: Math.max(0, top), left: 0, behavior: 'instant' })
     anchor?.focus({ preventScroll: true })
   }, [loading, error])
+
+  useStableFeedScroll(listRef, !loading && !error, query)
 
   function changeSearch(value) {
     positionRestored.current = true
