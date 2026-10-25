@@ -2,6 +2,16 @@ import { expect, test } from '@playwright/test'
 
 const backendURL = `http://127.0.0.1:${process.env.NEWS_E2E_BACKEND_PORT ?? '8000'}`
 
+async function expectReadingPosition(card, savedOffset) {
+  await expect.poll(() => card.evaluate((element, offset) => {
+    const documentTop = element.getBoundingClientRect().top + window.scrollY
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    // Reordering and card height changes can make the old offset unreachable.
+    const expectedScroll = Math.max(0, Math.min(maxScroll, documentTop - offset))
+    return Math.abs(window.scrollY - expectedScroll)
+  }, savedOffset)).toBeLessThan(4)
+}
+
 
 test('onboarding leads to a filtered feed, detail, and source link', async ({ page, context }) => {
   test.setTimeout(45_000)
@@ -212,7 +222,9 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await page.setViewportSize({ width: 390, height: 600 })
   await expect(page.getByRole('heading', { name: 'Summary processing' })).toHaveCount(0)
   const chosenSummary = page.getByRole('link', { name: 'Open summary: Technology story you can choose' })
-  await chosenSummary.scrollIntoViewIfNeeded()
+  // Keep the saved offset reachable after this card moves to the first row.
+  // Minimal scrolling can leave it so low that restoring it needs scrollY < 0.
+  await chosenSummary.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
   const chosenOffset = (await chosenSummary.boundingBox()).y
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
   await chosenSummary.click()
@@ -227,7 +239,7 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await expect(search).toHaveValue('Technology')
   await expect(page.getByRole('link', { name: 'Open summary: Technology story you can choose' })).toBeVisible()
   await expect(page.locator('.story-list h2').first()).toHaveText('Technology story you can choose')
-  await expect.poll(async () => Math.abs((await chosenSummary.boundingBox()).y - chosenOffset)).toBeLessThan(4)
+  await expectReadingPosition(chosenSummary, chosenOffset)
   await expect(page.getByRole('link', { name: 'Open summary: Technology story you can choose' }).getByText('Read', { exact: true })).toBeVisible()
   await page.screenshot({ path: 'test-results/news-feed-choice.png', fullPage: true })
 
@@ -235,7 +247,7 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await page.clock.install()
   await page.clock.pauseAt(new Date())
   const originalSummary = page.getByRole('link', { name: /Open summary: Browser-tested technology story/ })
-  await originalSummary.scrollIntoViewIfNeeded()
+  await originalSummary.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
   const originalOffset = (await originalSummary.boundingBox()).y
   await originalSummary.click()
 
@@ -269,7 +281,7 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await page.getByRole('link', { name: /Your briefing/ }).click()
   await expect(search).toHaveValue('Technology')
   await expect(originalSummary).toBeVisible()
-  await expect.poll(async () => Math.abs((await originalSummary.boundingBox()).y - originalOffset)).toBeLessThan(4)
+  await expectReadingPosition(originalSummary, originalOffset)
   await originalSummary.click()
   await expect(page.getByText('The verified facts are visible in the browser.')).toBeVisible()
   await page.reload()

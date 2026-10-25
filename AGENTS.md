@@ -101,6 +101,28 @@ Important invariants:
 
 ## Current status
 
+### Follow-up CI scroll-bound assertion (2026-10-24)
+
+The user authorized committing/pushing the E2E correction. Commit a9ae096
+fixes the original wrapping failure; GitHub run 40151508428 passed that check
+and reached a later scroll assertion. Its screenshot shows scroll at the page
+top after promotion, where the compact header puts the card 22.55px above its
+saved viewport offset. Restoring that exact offset would require negative
+scrollY. Aligning the test's pre-open reading position near the viewport top
+also exercised the analogous bottom-bound limit during desktop return.
+
+The test now computes the exact required scroll from the card's document
+position and saved offset, clamped to the browser's 0..maximum scroll range.
+It still requires restoration within 4px when reachable and the closest valid
+position otherwise. Both browser Back and Your briefing return paths use this
+assertion; the mobile pre-open setup uses an explicit reading alignment. This
+matches the existing documented restoration contract and changes no application
+scroll behavior, tolerance, timeout or skipped test. The selected full-flow
+test passes locally (26.1s); other suites are left to GitHub CI. Test processes
+exited, ports 18000/15173 are closed, and dev listeners 8000/5173 remain. No live
+AI calls or application-data writes were used. The user's commit/push
+authorization covers this follow-up to complete the CI fix.
+
 ### Fix stale single-row E2E assertion after larger link targets (2026-10-24)
 
 The user reported Chrome E2E failures for e610665 and 2d67f7c. GitHub runs
