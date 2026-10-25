@@ -101,6 +101,30 @@ Important invariants:
 
 ## Current status
 
+### Fix stale single-row E2E assertion after larger link targets (2026-10-24)
+
+The user reported Chrome E2E failures for e610665 and 2d67f7c. GitHub runs
+40150948710 and 40151143231 both fail at news-flow.spec.js:115: the old check
+requires Summarize and Read original Y coordinates to differ by less than 1px,
+but receives 52px. The downloaded Ubuntu CI screenshot confirms valid 320px
+wrapping after the larger clickable padding; the header change inherits the
+same failure. Backend tests, frontend tests and production build pass in both
+runs, as do the new link-targets, mobile-reading and stable-scroll E2E checks.
+The focused local link-target check did not exercise this obsolete assertion.
+
+The main flow now permits side-by-side or wrapped actions, asserting both
+44px dimensions, containment within the card and a separating horizontal or
+vertical gap (7px minimum allows rounding around the intended 8px gap). No
+application CSS, target size, workflow, timeout or test skip was changed.
+The previously failing onboarding/full-flow test passes locally on isolated
+ports 18000/15173 (one selected test, 26.1s). Full unit/build suites were not
+repeated, and GitHub verification awaits a future push. CI artifacts are saved
+only under the ignored .run/ci-investigation-2d67f7c directory; the failure
+screenshot was visually inspected. No live AI calls or application-data writes
+were used. Test processes exited and isolated ports 18000/15173 are closed;
+existing development listeners 8000/5173 are preserved. The user approved
+committing and pushing the test correction on chunny22/frontend.
+
 ### Tighter feed header layout (2026-10-24)
 
 The user requested tidying the space above the article list. The feed header

@@ -110,9 +110,20 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
     expect(activeBar.width).toBeGreaterThan(activeBar.height * 5)
     const summarizeTarget = await untouchedCard.getByRole('button', { name: /Summarize/ }).boundingBox()
     const originalTarget = await untouchedCard.getByRole('link', { name: /Read original/ }).boundingBox()
-    expect(summarizeTarget.height).toBeGreaterThanOrEqual(44)
-    expect(originalTarget.height).toBeGreaterThanOrEqual(44)
-    expect(Math.abs(summarizeTarget.y - originalTarget.y)).toBeLessThan(1)
+    const cardBox = await untouchedCard.boundingBox()
+    for (const target of [summarizeTarget, originalTarget]) {
+      expect(target.width).toBeGreaterThanOrEqual(44)
+      expect(target.height).toBeGreaterThanOrEqual(44)
+      expect(target.x).toBeGreaterThanOrEqual(cardBox.x)
+      expect(target.x + target.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+    }
+    // Larger targets can wrap with different system fonts. Both arrangements
+    // must preserve the action gap instead of forcing an undersized single row.
+    const horizontalGap = Math.max(originalTarget.x - summarizeTarget.x - summarizeTarget.width,
+      summarizeTarget.x - originalTarget.x - originalTarget.width)
+    const verticalGap = Math.max(originalTarget.y - summarizeTarget.y - summarizeTarget.height,
+      summarizeTarget.y - originalTarget.y - originalTarget.height)
+    expect(Math.max(horizontalGap, verticalGap)).toBeGreaterThanOrEqual(7)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.screenshot({ path: `test-results/news-compact-feed-${width}.png`, fullPage: true })
   }
