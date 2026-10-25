@@ -12,7 +12,7 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
     { ...detail, id: 9903, title: 'Retry an article', summary_status: 'failed' },
   ]
   await page.route('**/api/preferences', (route) => route.fulfill({ json: {
-    onboarded: true, selected_categories: ['Tech'],
+    onboarded: true, selected_categories: ['Tech', 'World', 'Sports', 'Business', 'Science'],
   } }))
   await page.route((url) => url.pathname === '/api/articles', (route) => route.fulfill({ json: rows }))
   await page.route('**/api/articles/9901', (route) => route.fulfill({ json: detail }))
@@ -26,6 +26,18 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
   await expect(page.getByRole('heading', { name: 'Choose an article' })).toBeVisible()
   for (const width of [320, 390, 430, 1280]) {
     await page.setViewportSize({ width, height: 844 })
+    const header = await page.locator('.feed-header').boundingBox()
+    const title = await page.getByRole('heading', { name: 'Your briefing', exact: true }).boundingBox()
+    const profile = await page.getByRole('button', { name: 'Profile', exact: true }).boundingBox()
+    const intro = await page.locator('.feed-header .lede').boundingBox()
+    const lineHeight = await page.locator('.feed-header h1').evaluate((element) => parseFloat(getComputedStyle(element).lineHeight))
+    expect(title.height).toBeLessThanOrEqual(lineHeight + 1)
+    expect(title.x + title.width).toBeLessThanOrEqual(profile.x - 8)
+    expect(intro.x).toBeCloseTo(header.x, 0)
+    expect(intro.width).toBeLessThanOrEqual(header.width)
+    if (width <= 430) expect(intro.width).toBeCloseTo(header.width, 0)
+    expect(header.height).toBeLessThan(300)
+    await expect(page.locator('.active-categories span')).toHaveCount(5)
     const targets = page.locator('a, button')
     for (const target of await targets.all()) {
       const box = await target.boundingBox()

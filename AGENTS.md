@@ -101,6 +101,31 @@ Important invariants:
 
 ## Current status
 
+### Tighter feed header layout (2026-10-24)
+
+The user requested tidying the space above the article list. The feed header
+now has an explicit title/profile row, followed by a full-width introduction
+and left-aligned wrapping topic badges. The profile button participates in
+layout rather than using absolute positioning and reserving 4rem on the right
+of all header content. The title is smaller with a more readable line height;
+header gaps, divider spacing and mobile top padding are reduced. The introduction
+retains a readable maximum width on desktop. The profile remains an accessible
+44px placeholder, and existing text, topic selection and feed behavior remain.
+
+Verification follows the user's preference for focused visual checks rather
+than repeating full suites locally. The existing link-targets Chrome check
+now includes all five categories and verifies a single-line title, separation
+from the profile button, full mobile introduction width, bounded header height,
+no horizontal overflow and existing 44px link targets at 320/390/430/1280px.
+It passes; 320px/390px/desktop screenshots were visually inspected. An initial
+check incorrectly expected the desktop introduction to fill the entire header;
+it now accounts for the intended maximum text width. Full suites/build are
+left to CI after a future push. No live AI call or real data write was used.
+No backend, dependency or CI workflow change is involved. The check exited;
+test processes are gone and isolated ports 18000/15173 are closed. Development
+listeners 8000/5173 are preserved. The user approved committing and pushing
+this change on chunny22/frontend.
+
 ### Larger standalone link targets (2026-10-24)
 
 The user requested W3C's enhanced target-size guidance (WCAG 2.2 SC 2.5.5,
