@@ -62,11 +62,21 @@ The system uses:
   Completed summaries are reused; public `regenerate=true` returns 403.
   Operator regeneration is queued through `python -m app.summarize.manage`.
   Detail responses include `summary_version_id` for future feedback attribution.
+  Lists prioritize completed summaries, then publication time descending with
+  undated articles last and descending ID as a tiebreaker, before applying limits.
 - Frontend: React Router provides preference-gated onboarding, a
   category-filtered headline feed, and summary detail routes. Vite reads the API
   origin from `VITE_API_BASE`; the feed polls every five seconds while empty or
   while any visible summary is pending, and every fifteen seconds otherwise.
+  Existing cards retain their order during a feed visit; a new visit, reload or
+  search adopts the API's summarized-first ordering. New arrivals append below.
+  App-local view state preserves feed search and an article-relative scroll
+  position across summary navigation; full reload clears that view state.
+  Live card-height changes anchor the first visible headline while idle, with
+  user scrolling and viewport changes taking priority.
   Cards offer Summarize for untouched stories and Retry summary for failures.
+  Original-source links leave summary read status untouched; completed cards
+  display Summary read after the summary detail is opened.
   Vitest covers component behavior
   and Playwright exercises the complete flow in local Chrome against isolated
   real API data.
@@ -92,6 +102,403 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Separate original-source opens from summary read status (2026-10-25)
+
+The user approved stopping original-source links from writing read_at and
+renaming the badge to Summary read. Feed source links are now ordinary external
+anchors without click or middle-click read mutations. Their unused read-writing,
+optimistic timestamp merge and read-error/retry state have been removed. Only
+completed cards can show Summary read and the softer headline color; incomplete
+cards with older source-open timestamps do not claim a summary was read.
+Detail retains its first-open write, retry, simultaneous Facts/Analysis typing
+and reduced-motion behavior, with the new badge text.
+
+No database reset, schema migration, endpoint shape or backend behavior change
+was needed. Existing timestamps are preserved: old source and summary opens
+were indistinguishable, so completed historical marks cannot be reliably
+reclassified. New source clicks leave unread summaries eligible for typing.
+README documents these semantics and the historical limitation.
+
+Verification: all 20 focused Feed/Detail tests pass, including normal/middle/
+Ctrl-click source opens across unrequested/pending/failed states, unchanged
+read state after polling, legacy incomplete marks, completed badges, detail
+read persistence/retry and first-open typing. The updated real-API Chrome full
+flow passes on isolated ports (one selected test, 29.7s): original opens retain
+null read_at after reload; summary badges persist, source navigation works and
+typing/return-position behavior remains. Mobile feed and typing screenshots
+were visually inspected. Full unrelated suites/build are left to CI after a
+future push. Tests exited, no test-owned processes remain and isolated ports
+18000/15173 are closed. Existing dev listeners 8000/5173 are preserved. No live
+AI call or real article/preference reset was used. The user approved committing
+and pushing this change on chunny22/frontend.
+
+### Prevent responsive padding animation from invalidating the reading anchor (2026-10-25)
+
+GitHub run 40160509132 passes mobile return after 67fb36f, but desktop return
+still differs by 32px. The trace shows the card is measured immediately after
+resizing from mobile to desktop, before Playwright waits for it to settle and
+clicks. Desktop's transition: 160ms ease animates padding from the mobile 1rem
+to desktop 2rem; the old mobile-only property list does not cover that direction.
+This is a real layout transition issue, not a reason to relax anchor tolerance.
+
+Card transitions are now restricted to border-color, box-shadow and transform
+at every width. Responsive padding/radius changes are immediate; hover effects
+remain. The link-target check now asserts that no padding/margin/dimension CSS
+transition is active while resizing. All three selected Chrome checks pass:
+link targets/header, full onboarding/source/typing/read/return flow, and stable
+live-card scrolling (25.1s). Full unit/build checks remain delegated to GitHub
+CI after the user-authorized push. No dependencies or backend changes were
+needed; test fixtures use isolated data and no live AI. Test processes exited,
+isolated ports 18000/15173 are closed, and dev listeners 8000/5173 remain.
+
+### Follow-up CI scroll-bound assertion (2026-10-24)
+
+The user authorized committing/pushing the E2E correction. Commit a9ae096
+fixes the original wrapping failure; GitHub run 40151508428 passed that check
+and reached a later scroll assertion. Its screenshot shows scroll at the page
+top after promotion, where the compact header puts the card 22.55px above its
+saved viewport offset. Restoring that exact offset would require negative
+scrollY. Aligning the test's pre-open reading position near the viewport top
+also exercised the analogous bottom-bound limit during desktop return.
+
+The test now computes the exact required scroll from the card's document
+position and saved offset, clamped to the browser's 0..maximum scroll range.
+It still requires restoration within 4px when reachable and the closest valid
+position otherwise. Both browser Back and Your briefing return paths use this
+assertion; the mobile pre-open setup uses an explicit reading alignment. This
+matches the existing documented restoration contract and changes no application
+scroll behavior, tolerance, timeout or skipped test. The selected full-flow
+test passes locally (26.1s); other suites are left to GitHub CI. Test processes
+exited, ports 18000/15173 are closed, and dev listeners 8000/5173 remain. No live
+AI calls or application-data writes were used. The user's commit/push
+authorization covers this follow-up to complete the CI fix.
+
+### Fix stale single-row E2E assertion after larger link targets (2026-10-24)
+
+The user reported Chrome E2E failures for e610665 and 2d67f7c. GitHub runs
+40150948710 and 40151143231 both fail at news-flow.spec.js:115: the old check
+requires Summarize and Read original Y coordinates to differ by less than 1px,
+but receives 52px. The downloaded Ubuntu CI screenshot confirms valid 320px
+wrapping after the larger clickable padding; the header change inherits the
+same failure. Backend tests, frontend tests and production build pass in both
+runs, as do the new link-targets, mobile-reading and stable-scroll E2E checks.
+The focused local link-target check did not exercise this obsolete assertion.
+
+The main flow now permits side-by-side or wrapped actions, asserting both
+44px dimensions, containment within the card and a separating horizontal or
+vertical gap (7px minimum allows rounding around the intended 8px gap). No
+application CSS, target size, workflow, timeout or test skip was changed.
+The previously failing onboarding/full-flow test passes locally on isolated
+ports 18000/15173 (one selected test, 26.1s). Full unit/build suites were not
+repeated, and GitHub verification awaits a future push. CI artifacts are saved
+only under the ignored .run/ci-investigation-2d67f7c directory; the failure
+screenshot was visually inspected. No live AI calls or application-data writes
+were used. Test processes exited and isolated ports 18000/15173 are closed;
+existing development listeners 8000/5173 are preserved. The user approved
+committing and pushing the test correction on chunny22/frontend.
+
+### Tighter feed header layout (2026-10-24)
+
+The user requested tidying the space above the article list. The feed header
+now has an explicit title/profile row, followed by a full-width introduction
+and left-aligned wrapping topic badges. The profile button participates in
+layout rather than using absolute positioning and reserving 4rem on the right
+of all header content. The title is smaller with a more readable line height;
+header gaps, divider spacing and mobile top padding are reduced. The introduction
+retains a readable maximum width on desktop. The profile remains an accessible
+44px placeholder, and existing text, topic selection and feed behavior remain.
+
+Verification follows the user's preference for focused visual checks rather
+than repeating full suites locally. The existing link-targets Chrome check
+now includes all five categories and verifies a single-line title, separation
+from the profile button, full mobile introduction width, bounded header height,
+no horizontal overflow and existing 44px link targets at 320/390/430/1280px.
+It passes; 320px/390px/desktop screenshots were visually inspected. An initial
+check incorrectly expected the desktop introduction to fill the entire header;
+it now accounts for the intended maximum text width. Full suites/build are
+left to CI after a future push. No live AI call or real data write was used.
+No backend, dependency or CI workflow change is involved. The check exited;
+test processes are gone and isolated ports 18000/15173 are closed. Development
+listeners 8000/5173 are preserved. The user approved committing and pushing
+this change on chunny22/frontend.
+
+### Larger standalone link targets (2026-10-24)
+
+The user requested W3C's enhanced target-size guidance (WCAG 2.2 SC 2.5.5,
+Level AAA: 44×44 CSS pixels, with exceptions for inline and equivalent targets).
+Back and Read original links now have explicit 44px minimum width/height and
+real clickable padding at all breakpoints. Source/button links have a 44px
+minimum width and a minimum height of max(44px, 3rem). Read original links wrap
+long provider names on desktop and retain the compact mobile label. Hover and
+visible keyboard focus styles make link boundaries easier to identify; completed
+cards retain their existing whole-card target and now have explicit focus styling.
+This targets standalone links only and is not a claim of full WCAG AAA conformance.
+
+Following the user's local-check preference, only the focused Chrome sizing/hit
+check was run; full unit/build/E2E suites are left to CI after a future push.
+The new link-targets.spec.js is automatically discovered by the existing E2E
+job and passes at 320/390/430/1280px. It measures both dimensions, checks adjacent
+summary/source actions do not overlap and pages do not overflow, activates source
+and Back links through their padding, and verifies actual keyboard focus. An
+initial assertion used programmatic pointer-mode focus, which correctly did not
+trigger :focus-visible; the check now uses Shift+Tab navigation. Progress is a
+deterministic fixture, with no live AI or application-data writes. Mobile and
+desktop screenshots were visually inspected. The check exits normally and
+isolated test ports 18000/15173 are closed; existing development services remain.
+No backend, schema, dependency or CI workflow changes are needed. The user
+approved committing and pushing this change on chunny22/frontend.
+
+### Mobile summary reading layout (2026-10-24)
+
+At the user's request, the article detail screen now uses more of a narrow
+viewport for reading. Below the existing 44rem breakpoint, page/article padding
+is reduced, headlines use a smaller size with 1.15 line height, and summary
+paragraphs/lists use 1.0625rem (17px at the default root size) text with 1.75 line
+height and clearer paragraph/list spacing. Analysis retains its tinted panel
+with less inset padding. Metadata groups badges and source/date separately.
+The Back link has a 44px minimum target; the full-width original-source button
+wraps long names and both links have visible keyboard focus. Bottom padding
+accounts for the safe area. Desktop reading typography is retained.
+
+This frontend-only extension to plan step 10 preserves first-open Facts/Analysis
+typing, reduced motion, read persistence, summary/source behavior and restored
+feed position. It introduces no backend, database, retention, dependencies or
+pipeline changes. In particular, the earlier discussion of retention is not
+implemented by this layout change.
+
+Verification: all nine focused Detail/TypingPreview tests pass and the production
+build passes (36 modules). The first test attempt was blocked by sandbox temp-file
+permissions; rerunning outside the sandbox passed. All three Chrome E2E checks
+pass using isolated ports 18000/15173. New deterministic detail fixtures verify
+320/390/430px layouts, body size/line height, available reading width, 44px link
+targets, keyboard focus, long unbroken text, and no horizontal overflow with
+200% root text size. The existing full API flow verifies typing/layout reservation,
+read state, source navigation and feed return behavior. Desktop, 320px, 390px
+and enlarged-text screenshots were visually inspected. These are desktop Chrome
+viewport checks, not physical phone or Safari verification. No live AI call or
+real article/preference reset was used, and backend tests were not rerun for
+this layout change. Test commands exited, isolated ports 18000/15173 are closed,
+and no test server or Vitest worker remains. Existing dev listeners 8000/5173
+are preserved. The user approved committing and pushing this change on
+chunny22/frontend with the message "Improved reading layout for mobile environment".
+For future changes, the user prefers local visual checks for styling and CI
+for automated suites after pushing; use targeted local tests when behavior
+changes or bug investigation need immediate verification.
+
+### Prevent live feed height changes from shifting the reading position (2026-10-24)
+
+At the user's request, useStableFeedScroll now keeps the first visible headline
+at its current viewport offset while background cards grow or shrink. It
+observes card/list border-box sizes and DOM replacements, resolving anchors by
+article ID so completion can replace a pending card without losing the anchor.
+Corrections use the measured offset delta, not an old absolute scroll position.
+Native list anchoring is disabled only while the custom observer is active to
+avoid double corrections; unsupported observer APIs retain native behavior.
+
+The hook captures fresh anchors during scrolling, pauses adjustment during
+pointer gestures, wheel/scroll-key input and resizing, and waits for 200ms of
+input quiet before resuming. It leaves the top of the feed at the top, respects
+browser scroll bounds and recaptures if the anchor is removed. Timers, observers,
+listeners and the prior overflow-anchor style are cleaned up on view changes
+or unmount. Existing stable ordering, search, return-position restoration,
+summary availability and mobile completion rings remain intact. This is a
+frontend-only plan extension with no backend, schema, AI or dependency change.
+
+Verification: 20 focused scroll-hook/Feed/App tests pass, covering growth and
+shrinkage, no duplicate adjustment, user scrolling, resizing, top-of-feed,
+removed anchors, cleanup and missing-observer fallback plus prior navigation.
+Production build passes (36 modules). Both Chrome E2E tests pass: the existing
+real API flow covers onboarding, requests, progress, mobile cards, typing,
+search and Back restoration; a new UI-focused test uses deterministic route
+fixtures for a summary completing and a delayed request failing above the
+visible mobile headline. It verifies raw scroll compensation, headline position
+within two pixels, disabled native anchoring and normal wheel scrolling. The
+before/completion/error viewport screenshots were visually inspected and show
+the same reading position. No physical phone/Safari check or backend test rerun
+was performed for this change. Test-owned processes exited, ports 18000/15173
+are closed, and existing dev listeners 8000/5173 remain. No live AI calls or
+application resets were used. The user approved committing and pushing this
+change on chunny22/frontend after review.
+
+### Preserve feed search and reading position (2026-10-24)
+
+At the user's request, returning from a summary now restores the feed's search
+and place. App keeps a small ref containing search text, opened article ID,
+viewport offset and scroll fallback. Feed initializes the actual API query from
+that saved search, fetches fresh results in summarized-first order, then restores
+the opened card to the same viewport offset when possible. Browser bounds clamp
+the scroll, and an absent article falls back to the saved scroll position.
+The original card receives focus without further scrolling. Both browser Back
+and the detail's Your briefing link work; detail navigation starts at the top.
+The app owns scroll restoration while mounted and restores the prior browser
+setting on unmount. Failed feed loads retain the position for retry.
+
+Changing/clearing search discards the previous anchor. Polling does not repeat
+restoration or alter the existing stable-order behavior. The saved view is local
+to the mounted app, not a global cache or database preference; a full reload
+clears it. No article contents are cached. This extends the plan's simple route
+navigation without changing the API, backend, schema, AI or dependencies.
+
+Verification: 21 focused App/Feed/Detail tests pass, covering preserved search,
+changed article position, focus, clear-search persistence, failed-load retry and
+missing-anchor fallback, plus prior feed/detail behavior. The final App checks
+were rerun after adding clear-search coverage (three pass). Production build
+passes (35 modules). Isolated Chrome E2E passes mobile browser Back after a
+summary changes rank, preserved filtered search and article viewport offset,
+desktop return via Your briefing, and summary opening at scroll zero alongside
+the full existing flow. Test data/model boundaries remain isolated; no live AI
+or application reset was used. Backend tests were not rerun for this frontend
+change. Test processes exited, ports 18000/15173 are closed, and existing dev
+listeners 8000/5173 remain running. The user approved committing and pushing
+this change on chunny22/frontend.
+
+### Stable ordering during a feed visit (2026-10-23)
+
+The user reported cards jumping to the top when summarization finished and
+chose to defer that reorder until leaving and returning to the feed. Done:
+Feed no longer sorts on every render. Initial loads and new searches adopt the
+API's summarized-first/newest-first order; subsequent polls merge fresh fields
+into surviving cards in their current order, appending new arrivals. Entries
+absent from the response are removed as before. Completion still immediately
+enables Open summary and the mobile 100% circle at the card's current position,
+including before a delayed list response arrives. Returning from detail or
+reloading takes the API's fresh order. This behavior applies at all widths.
+
+This supersedes the immediate promotion described in the completed-first entry
+below. It does not depend on read status, persist a stale feed cache, change the
+backend query/limit/retention, or defer summary availability. The
+compact mobile-card work is retained alongside this fix.
+
+Verification: all 18 focused Feed/ArticleProgress tests and the production build
+pass. Tests cover completion without reordering, preservation through polling,
+fresh ordering after remount/search, new arrivals, stale responses and polling
+cleanup. Isolated Chrome E2E passes, verifying stable phone-width order through
+100% completion while a list response is delayed, then summarized-first order
+after navigating to detail and returning. The ring geometry assertion tolerates
+subpixel bounding-box rounding. Backend tests were not rerun; tests use an
+isolated database and deterministic extraction/AI. Test processes exited and
+ports 18000/15173 are closed; existing dev listeners 8000/5173 remain running.
+The user approved committing and pushing this fix together with the compact
+mobile-card changes on chunny22/frontend.
+
+### Compact mobile feed cards and completion rings (2026-10-23)
+
+At the user's request, feed cards are more compact at the existing 44rem
+responsive breakpoint. Mobile cards have 1rem padding, smaller full headlines,
+tighter metadata/spacing, and a shared row for Summarize/Retry and Read original
+when space permits. These actions retain 44px minimum heights. The mobile
+source link omits the repeated provider visually while retaining its full
+accessible label and source metadata. Headlines are not truncated.
+
+Completed mobile cards show a circular 100% indicator in the footer alongside
+Summary ready and Open summary. The existing progressbar element and accessible
+0–100 values are reused; its extra visual percentage is aria-hidden. Desktop
+keeps the horizontal 100% bar. Active/failed stories keep horizontal bars on all
+widths, including current progress, elapsed time, retry and reduced-motion
+behavior. Card size changes do not animate during responsive resizing. Feed
+ordering, first-open typing, backend, database, AI and dependencies are unchanged.
+
+Verification: 17 focused Feed/ArticleProgress tests and the final production
+build pass (35 modules). Isolated Chrome E2E passes the complete existing flow
+plus 320/390/430px checks for circular completion geometry, accessible 100%,
+active horizontal bars, side-by-side 44px action targets and no page overflow.
+An initial narrow-width layout shift was corrected before the passing run.
+320px/390px and desktop screenshots were visually inspected. These are desktop
+Chrome viewport checks, not physical phone or mobile Safari verification.
+Backend tests were not rerun for this frontend-only change; no real article,
+preference or hosted AI call was used in testing. All test processes exited,
+ports 18000/15173 are closed, and existing dev listeners 8000/5173 remain.
+The user approved including this work in the stable feed-ordering commit on
+chunny22/frontend.
+
+### Completed summaries first in the feed (2026-10-23)
+
+At the user's request, completed summaries now appear above unrequested,
+pending and failed stories. Both groups retain newest-first publication order,
+with missing dates last and descending article ID breaking ties. The API orders
+before its existing limit and after category/search filtering, so newer
+untouched headlines cannot crowd older completed summaries out of the result.
+Feed applies the same ordering immediately when progress confirms completion,
+including while an older list request remains in flight. This supersedes the
+plan's purely chronological list ordering; schemas, response shapes, retention,
+read state and AI behavior are unchanged.
+
+Verification: the 19 focused API tests and 11 feed tests pass. Checks cover
+completed-first/newest-first ordering, ties, missing dates, category/search
+filters, limit boundaries and immediate movement after completion. Isolated
+Chrome E2E passes, including ordering before generation and promotion while
+a stale list response is held. These test-owned servers and browsers exited;
+isolated ports were verified closed. No full-suite rerun was needed for this
+small sorting change. No live AI call or application reset was used for tests.
+
+The user authorized a development backend restart after the old process failed
+to reload the query. That restart was interrupted before completion; on resume,
+neither old backend nor frontend was running. Backend was started again with
+the existing private dotenv configuration and is tracked in the ignored
+.run/windows-dev.json (root PID 38068). A live read-only API check confirms
+summarized articles 4093, 4092 and 3960 now precede new untouched headlines.
+The backend remains available as requested; frontend was not relaunched.
+The user has approved committing and pushing this change on chunny22/frontend.
+
+### First-open summary typing (2026-10-22)
+
+The user reverted the uncommitted open-unsummarized-article change, then
+requested the onboarding typing effect on the first summary visit only.
+Done: Detail now snapshots whether the loaded article has read_at before
+recording the open. At the user's follow-up request, unread summaries type
+Facts and Analysis simultaneously through the shared TypingPreview component,
+each at the existing 6 ms/character bounded 0.6–1.75-second pace. Saving read
+status does not interrupt or replay typing.
+Completion switches back to ordinary SummaryContent; already-read summaries
+appear immediately on navigation or reload. A failed read write retains the
+existing retry action; without a saved timestamp, another visit can animate.
+The saved single-user read state remains shared across clients.
+
+TypingPreview now accepts a section renderer and completion callback so detail
+retains its Facts/Analysis headings, safe list formatting, impact styling and
+source button. Onboarding retains its existing rendering and replay behavior.
+Layout reservation, complete accessible text, reduced-motion instant display,
+and timer/listener cleanup are reused. No backend, schema, AI call, new package
+or CI workflow change is involved. Feed source links and done-only details stay
+as before. The user approved committing and pushing this change on
+chunny22/frontend with the message "Added typing animation for article summary".
+
+Verification: npm.cmd test passes all 38 frontend tests, including first-open
+partial typing, continuation after read persistence, completion,
+return without typing, and reduced motion. npm.cmd run build passes (35
+modules). Chrome E2E passes using isolated ports 18000/15173, with controlled
+browser time proving partial reveal, stable section height and no replay after
+reload, alongside the existing full flow. Desktop and 390 px typing screenshots
+were visually inspected; no mobile overflow was found. Backend tests were not
+rerun for this frontend-only change. E2E uses isolated SQLite and deterministic
+AI/extraction fixtures; real articles and preferences were preserved. Test
+commands exited normally; no isolated API, Vite or Playwright processes remain,
+ports 18000/15173 are closed, and pre-existing dev listeners 8000/5173 remain.
+
+Follow-up verification for simultaneous Analysis typing: the 10 focused
+Detail/TypingPreview/App tests pass, as does isolated Chrome E2E. Browser
+assertions now verify partial Analysis text and its active caret alongside
+Facts before completion. The refreshed mobile screenshot was visually checked.
+The earlier full-suite/build results above precede this timing adjustment;
+those full checks were not repeated. Test processes exited and isolated ports
+are closed; development services are preserved.
+
+### Profile button placeholder (2026-10-22)
+
+The user narrowed the initial settings-page request to a placeholder button
+only. Feed now has an accessible 44 px circular profile icon button at the
+upper right, with a coming-soon tooltip, hover styling and visible keyboard
+focus. Clicking it has no action. Header spacing keeps it clear of text on
+desktop and mobile. No settings route, authentication, preference changes,
+backend code, dependencies or new automated tests were added.
+
+Verification: all 11 existing feed tests and production build pass. A temporary
+Chrome session checked desktop, 320 px and 390 px layouts, no overflow, click
+without navigation, and actual Tab/Shift+Tab focus. Desktop/mobile screenshots
+were visually inspected; the temporary browser closed in finally. Development
+services and real preferences/articles were preserved. Changes are uncommitted
+on `chunny22/frontend`.
 
 ### Frontend branch rebased onto hosted-AI main (2026-10-21)
 

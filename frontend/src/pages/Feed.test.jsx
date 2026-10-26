@@ -179,51 +179,86 @@ describe('feed polling', () => {
     expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'new')
   })
 
-  it('marks original-source opens as read and preserves the badge during polling', async () => {
+  it.each(['unrequested', 'pending', 'failed'])('leaves a %s summary unread after original-source clicks and polling', async (status) => {
     const article = { id: 30, title: 'Original-only story', source: 'Tech Source', category: 'Tech',
-      published_at: null, url: 'https://example.com/original', summary_status: 'unrequested', read_at: null }
+      published_at: null, url: 'https://example.com/original', summary_status: status, read_at: null }
     getArticles.mockReset().mockResolvedValue([article])
     markArticleRead.mockResolvedValue({ read_at: '2026-10-09T12:00:00Z' })
     render(<MemoryRouter><Feed /></MemoryRouter>)
     await act(async () => {})
-    expect(screen.queryByText('Read', { exact: true })).not.toBeInTheDocument()
-    await act(async () => { fireEvent.click(screen.getByRole('link', { name: /Read original/ })) })
-    expect(markArticleRead).toHaveBeenCalledWith(30)
-    expect(screen.getByText('Read', { exact: true })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Summarize: Original-only story' })).toBeVisible()
+    const source = screen.getByRole('link', { name: /Read original/ })
+    expect(source).toHaveAttribute('href', article.url)
+    expect(source).toHaveAttribute('target', '_blank')
+    await act(async () => {
+      fireEvent.click(source)
+      fireEvent(source, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+      fireEvent.click(source, { ctrlKey: true })
+    })
+    expect(markArticleRead).not.toHaveBeenCalled()
+    expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
     await act(async () => { await vi.advanceTimersByTimeAsync(POPULATED_FEED_POLL_MS) })
-    expect(screen.getByText('Read', { exact: true })).toBeVisible()
+    expect(markArticleRead).not.toHaveBeenCalled()
+    expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
+    expect(source.closest('.story-card')).not.toHaveClass('story-card-read')
   })
 
-  it('does not claim an article is read when saving fails and offers retry', async () => {
-    getArticles.mockReset().mockResolvedValue([{ id: 31, title: 'Offline story', source: 'Tech Source', category: 'Tech',
-      published_at: null, url: 'https://example.com/offline', summary_status: 'pending' }])
-    markArticleRead.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ read_at: '2026-10-09T12:00:00Z' })
+  it('shows Summary read only for completed summaries, even with legacy read timestamps', async () => {
+    const legacy = { id: 31, title: 'Original opened earlier', source: 'Tech Source', category: 'Tech',
+      published_at: null, url: 'https://example.com/legacy', summary_status: 'unrequested', read_at: '2026-10-09T12:00:00Z' }
+    getArticles.mockReset().mockResolvedValue([legacy, { ...legacy, id: 32, title: 'A read summary', summary_status: 'done' }])
     render(<MemoryRouter><Feed /></MemoryRouter>)
     await act(async () => {})
-    await act(async () => { fireEvent.click(screen.getByRole('link', { name: /Read original/ })) })
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not save read status')
-    expect(screen.queryByText('Read', { exact: true })).not.toBeInTheDocument()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry saving read status' })) })
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByText('Read', { exact: true })).toBeVisible()
+    expect(screen.getAllByText('Summary read', { exact: true })).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Open summary: A read summary' })).toHaveClass('story-card-read')
+    expect(screen.getByRole('heading', { name: legacy.title }).closest('.story-card')).not.toHaveClass('story-card-read')
+    expect(markArticleRead).not.toHaveBeenCalled()
   })
 
-  it('opens a completed summary immediately before the five-second feed refresh', async () => {
+  it('enables a summary in place immediately, preserves order through polling, and sorts on return', async () => {
     const pending = { id: 40, title: 'Immediate summary', source: 'Source', category: 'Tech',
-      published_at: null, url: 'https://example.com/immediate', summary_status: 'pending' }
+      published_at: '2026-10-22T12:00:00Z', url: 'https://example.com/immediate', summary_status: 'pending' }
+    const olderDone = { ...pending, id: 39, title: 'Older ready summary', summary_status: 'done', published_at: '2026-10-21T12:00:00Z' }
+    const newerUntouched = { ...pending, id: 42, title: 'New headline', summary_status: 'unrequested', published_at: '2026-10-22T13:00:00Z' }
     let finishRefresh
-    getArticles.mockReset().mockResolvedValueOnce([pending])
+    getArticles.mockReset().mockResolvedValueOnce([olderDone, newerUntouched, pending])
       .mockImplementationOnce(() => new Promise((resolve) => { finishRefresh = resolve }))
     getArticleProgress.mockResolvedValueOnce({ stage: 'summarizing', percentage: 80 })
       .mockResolvedValue({ stage: 'done', percentage: 100 })
-    render(<MemoryRouter><Feed /></MemoryRouter>)
+    const view = render(<MemoryRouter><Feed /></MemoryRouter>)
     await act(async () => {})
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
+      .toEqual(['Older ready summary', 'New headline', 'Immediate summary'])
     expect(screen.queryByRole('link', { name: 'Open summary: Immediate summary' })).not.toBeInTheDocument()
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
     expect(screen.getByRole('link', { name: 'Open summary: Immediate summary' })).toBeVisible()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
+      .toEqual(['Older ready summary', 'New headline', 'Immediate summary'])
     expect(getArticles).toHaveBeenCalledTimes(2)
-    await act(async () => { finishRefresh([{ ...pending, summary_status: 'done' }]) })
+    await act(async () => { finishRefresh([{ ...pending, summary_status: 'done' }, olderDone, newerUntouched]) })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
+      .toEqual(['Older ready summary', 'New headline', 'Immediate summary'])
+    view.unmount()
+    getArticles.mockResolvedValue([{ ...pending, summary_status: 'done' }, olderDone, newerUntouched])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
+      .toEqual(['Immediate summary', 'Older ready summary', 'New headline'])
+  })
+
+  it('appends new arrivals during polling and adopts fresh ordering for a new search', async () => {
+    const first = { id: 51, title: 'Existing story', source: 'Source', category: 'Tech',
+      published_at: '2026-10-22', summary_status: 'unrequested' }
+    const newest = { ...first, id: 52, title: 'New arrival', published_at: '2026-10-23' }
+    getArticles.mockReset().mockResolvedValueOnce([first]).mockResolvedValue([newest, first])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    await act(async () => { await vi.advanceTimersByTimeAsync(POPULATED_FEED_POLL_MS) })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
+      .toEqual(['Existing story', 'New arrival'])
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'story' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
+      .toEqual(['New arrival', 'Existing story'])
   })
 
   it('keeps completion visible when an older in-flight feed poll returns pending', async () => {
