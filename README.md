@@ -275,6 +275,41 @@ the old stored sections but use the existing failed-card/retry flow; pending or
 failed details remain unavailable. Detail responses include `summary_version_id`.
 Startup archives existing summaries as `legacy` with unknown model attribution.
 
+Completed summaries appear at the top of the feed, followed by all other
+articles. Each group stays newest first by publication time, with undated
+stories last and article ID breaking ties. This ordering applies within the
+current category/search filters and before the API's result limit when opening
+the feed, reloading it or changing the search. While browsing, existing cards
+keep their relative order as progress updates; Open summary becomes available
+immediately in place, and new arrivals append below the current cards. Leaving
+and returning to the feed applies the summarized-first order again.
+
+Opening a summary preserves your feed search and place for return through
+**Your briefing** or browser Back. After fresh results load, the opened article
+is restored to its previous screen offset even if its rank changed, with scroll
+clamped to the available page. If it is no longer in the results, the old scroll
+position is used instead. Summary pages open at the top. Clearing/changing the
+search clears the old position. This view state stays in memory within the open
+app; a full page reload resets it, and no article data is cached for restoration.
+
+While reading the feed, background changes to card height also preserve the
+first visible headline's screen position. This covers completion indicators,
+progress/error panels and other card layout changes. Touch, wheel and keyboard
+scrolling take priority, as does resizing the viewport. Corrections are instant
+and stop at the available scroll bounds; if the anchored article disappears,
+the feed picks a new visible anchor without jumping back to the old article.
+
+On phone-sized screens, summary details use wider reading space, a smaller
+headline, 17px body text with comfortable paragraph/list spacing, and a less
+indented Analysis panel. Back navigation has a 44px minimum touch target, and
+the original-source button wraps long provider names without horizontal scroll.
+First-open typing and saved read status work as before.
+
+Standalone feed/source/back links use at least 44×44 CSS-pixel targets following
+[WCAG 2.2 Target Size (Enhanced), SC 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced).
+Back and Read original links include clickable padding at every screen size;
+neighboring actions wrap as needed and show visible keyboard focus.
+
 Use **Search articles** at the top of the feed to find fetched stories in your
 selected categories. Search ignores letter case and matches a literal phrase
 in titles, sources, categories, RSS excerpts, and available FACTS/IMPACT summaries.
@@ -284,17 +319,30 @@ Search does not fetch new articles or request AI summaries. The API accepts
 existing 50-result limit, so matches outside the latest 50 stories can appear.
 Extracted full article text is not searched or returned.
 
-Article cards show a **Read** badge and a softer headline color after you open
-their summary or use the feed's original-source link (including middle-click).
-Here, Read means opened; the app does not measure reading completion. Opening
-a summary directly also records it. The first-open timestamp is stored in the
-selected database and survives refreshes and restarts. Existing articles start
-unread. If saving fails, the article remains usable and offers a retry message.
+Completed article cards show a **Summary read** badge and a softer headline
+color after you open their summary. Opening the original source (including
+middle-click or Ctrl-click) leaves the summary unread and does not suppress its
+first-open typing animation. Here, Summary read means the summary was opened;
+the app does not measure reading completion. The first-open timestamp is stored
+in the selected database and survives refreshes and restarts. If saving fails,
+the summary remains usable and offers a retry message.
 `POST /api/articles/{id}/read` records the first open idempotently; headline and
 detail responses include nullable `read_at`. Startup adds this column to
 existing SQLite and PostgreSQL tables without clearing articles or preferences.
 This is still a single-user app: the read state is shared by clients using the
 same database and is removed when its article is purged or the feed is reset.
+Earlier timestamps are preserved: previous source opens and summary opens were
+not recorded separately, so existing completed-article marks cannot be reliably
+reclassified. Incomplete cards never display the Summary read badge.
+
+Opening an unread summary plays the onboarding-style typing effect in both
+Facts and Analysis at the same time. Each section has its own duration.
+The saved read timestamp prevents replay
+on later visits or reloads. The first animation continues while read status
+is saved; once finished, the full text stays visible. Reduced motion shows
+everything immediately. The layout is reserved while typing, and screen
+readers receive complete text. This is a display effect on the saved summary;
+it does not request AI again.
 
 Each requested article has its own progress bar. Queued articles start at 0%,
 reading the article starts at 2%, and streamed model output advances an
@@ -302,6 +350,13 @@ reading the article starts at 2%, and streamed model output advances an
 to Saving at 99%; **100% is reserved for a successful database commit**. Failed
 attempts stop below 100% and retain the Retry summary action. Untouched articles
 have no bar. Completed cards show Summary ready and 100%.
+
+On narrow screens (up to 44rem), feed cards use smaller headings and tighter
+spacing while retaining the full headline. Completed cards replace their
+horizontal bar with a circular 100% indicator beside the Open summary action.
+Active and failed summaries keep their horizontal progress bars. Summarize
+and Read original share a row when space permits, with at least 44px-high
+touch targets; the original-source name remains in the card's metadata.
 
 Estimates update every second while pending, alongside the processing stage
 and elapsed processing time.
