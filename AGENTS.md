@@ -2,14 +2,26 @@
 
 ## Project purpose
 
-This repository is building a personal, single-user news aggregator that runs locally. It collects stories from a small curated set of RSS feeds, extracts article text, and uses configurable hosted AI (Groq by default, Gemini alternative, optional local Ollama) to produce shared two-part summaries:
+The approved product vision is an always-available website and mobile app for
+concise summaries of worldwide English-language news, with account-saved
+preferences, broad category filtering, detailed-interest prioritization, and
+event groups with publisher source tabs. Free news sources are prioritized.
+The current implementation remains a local, single-user news aggregator. It
+collects stories from eight curated RSS feeds, extracts article text, and uses
+configurable hosted AI (Groq by default, Gemini alternative, optional local
+Ollama) to produce shared two-part summaries:
 
 - `FACTS`: a neutral, evidence-focused summary.
 - `IMPACT`: an opinionated explanation of why the story matters.
 
 The web UI lets the user choose category interests, browse a filtered headline feed, open a summary detail view, and follow a link to the original article. The backend must remain a clean REST API so a future mobile client can reuse it.
 
-This is an MVP, not a production platform. Keep the implementation simple and do not add authentication, multi-user support, cloud deployment infrastructure, advanced personalization, story clustering, images, or a mobile app unless the project plan is explicitly changed.
+The expanded vision and proposed delivery phases are in `docs/plan_mvp.md`.
+Accounts, deployment, mobile delivery, interest prioritization, and event grouping
+are now roadmap scope, but are not implemented or authorized for immediate build
+by the documentation update. Keep changes scoped to the requested phase; do not
+introduce speculative infrastructure. Images, custom model training, and combined
+multi-source summaries remain outside the initial target; notifications are later.
 
 ## Authoritative plan
 
@@ -92,6 +104,69 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Expanded product vision recorded (2026-10-25)
+
+The user approved a website and mobile app for worldwide English-language news,
+with preferences saved through accounts. Broad categories constrain the feed;
+detailed topics/teams prioritize stories without excluding all other category
+news. Remove repeated article copies and group reports on the same event, with
+publisher source tabs. Summaries remain specific to the selected article; grouping
+does not imply identical facts or combine publishers' claims.
+
+`docs/plan_mvp.md` now separates this destination, service targets, the unchanged
+technical baseline (steps 0–11), and proposed delivery phases with acceptance
+criteria. The agreed freshness target is five minutes from accessible source
+availability to feed visibility. Headline-first, click-to-summarize entry into an
+article view is tentative; numerical summary latency goals remain undecided.
+Free news sources are preferred and notifications are deferred. The previously
+set-aside pipeline proposal is not adopted wholesale; vendor, platform, grouping,
+account, hosting, retention, and style/reuse decisions remain implementation work.
+
+Done: vision and roadmap documentation only. Accounts, event/source-tab views,
+broader collection, interest ranking, public hosting, and mobile clients are not
+implemented. Next: choose and design a scoped phase when requested. The existing
+local pipeline and prior uncommitted documentation cleanup remain intact.
+Verification: documentation structure, local links, scope consistency, and
+`git diff --check`; no application code, runtime tests, live provider calls,
+database changes, or long-running processes are part of this update.
+
+### Overlapping plans consolidated (2026-10-25)
+
+At the user's request, removed the four focused launcher, reset, pipeline-scoping,
+and selective-summary plans from `docs/`. `docs/plan_mvp.md` remains the product
+baseline and acceptance criteria. Unique lifecycle details were moved into
+README, and remaining pipeline details were folded into the MVP plan. Current
+links and CLAUDE.md's documentation map were updated. References in older status
+entries below describe historical files; their committed versions remain in Git.
+This supersedes the five-document layout described in the preceding update.
+
+Verification: checked remaining documentation links and references and ran
+`git diff --check`. Documentation only; no application tests, live calls,
+database writes, or long-running processes were needed. Product scope and
+implementation follow-up work are unchanged.
+
+### Documentation reconciled with current implementation (2026-10-25)
+
+At the user's request, all five `docs/` plans now describe the implemented
+baseline instead of presenting superseded local-only behavior as current.
+`plan_mvp.md` retains steps 0–11 and the approved scope while updating storage,
+hosted providers, request-only summaries, API contracts, three-step onboarding,
+search/read/progress, version history, accounting, and comparison tooling.
+The focused plans now match the zero automatic-summary default, worker-owned
+usage connections, hosted-aware launcher, and transactional SQLite/PostgreSQL
+reset with retained history/usage and no refill before category selection.
+Historical decisions are labeled; representative provider evaluation, focused
+filtering, and version-linked feedback remain follow-up work, not new scope.
+
+Verification: descriptions were cross-checked against application code,
+schemas, lifecycle scripts, existing tests, and README. A static documentation
+check passed for all five files (19 relative links, 29 repository paths, balanced
+code fences); `git diff --check` passed. This was documentation-only: no runtime
+tests, live feed/model calls, database changes, or service launches were needed
+or performed. No processes were started, so no process cleanup was required.
+Next implementation work remains unchanged; this update makes no new runtime
+verification or MVP-completion claim.
 
 ### Frontend branch rebased onto hosted-AI main (2026-10-21)
 
@@ -1595,9 +1670,9 @@ On each such change:
 
 Before handing off any feature or plan-step work, re-read this file and confirm it accurately represents the latest repository state. If code and `AGENTS.md` disagree, the work is not complete.
 
-## Planned implementation map
+## Implementation map
 
-The MVP plan currently sequences work as follows:
+The implemented local baseline retains the original step numbering:
 
 0. Scaffold the Python/Ollama and React toolchains.
 1. Add the SQLite schema and initialization.
@@ -1612,4 +1687,9 @@ The MVP plan currently sequences work as follows:
 10. Add the summary detail screen and source link.
 11. Verify local development wiring and document startup.
 
-Use the detailed objectives and verification checklist in `docs/plan_mvp.md`; this map is only a status-oriented summary.
+These steps are historical implementation milestones, not the new product's
+remaining task list. The expanded roadmap in `docs/plan_mvp.md` proposes broader
+timely collection, article identity/event groups, accounts/interest prioritization,
+hosted website delivery, and mobile delivery. Use its separate baseline and
+future-phase acceptance criteria; do not mark roadmap features implemented based
+on this original map.

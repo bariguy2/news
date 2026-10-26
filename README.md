@@ -98,6 +98,24 @@ selects Supabase PostgreSQL; otherwise the backend uses `data/news.db`.
 Variables already exported in your terminal take precedence over the file.
 The file is parsed as dotenv configuration, never executed as shell code.
 
+The launcher requires dependencies to be installed and does not open a browser.
+It runs Uvicorn without reload and Vite directly so saved PIDs identify the
+application processes. AI configuration is checked before replacing services.
+Backend dotenv credentials are not exported to Vite or Ollama. In local mode,
+the launcher probes/starts Ollama at `localhost:11434`, independent of a custom
+`OLLAMA_HOST`, and defaults `OLLAMA_NUM_PARALLEL` to three when starting it.
+Install Ollama and pull the configured model separately.
+
+Readiness requires two consecutive successful HTTP checks: `/api/categories`
+for the API and `/` for Vite/Ollama. The loop waits 0.5 seconds between attempts,
+with a one-second curl timeout. `START_BACKEND_WAIT_ATTEMPTS` and
+`START_OLLAMA_WAIT_ATTEMPTS` default to 60; `START_FRONTEND_WAIT_ATTEMPTS`
+defaults to 30. These are attempt limits, not strict total timeouts.
+Application checks also verify the tracked PID is alive. Startup failure prints
+the last 20 service log lines and exits nonzero. Earlier services may remain
+running if a later step fails; use a subsequent launch or `scripts/kill.sh` to
+stop tracked application processes. Startup/migrations are not rolled back.
+
 Stop the backend and frontend started by the launcher:
 
 ```sh
@@ -124,9 +142,25 @@ category selections are cleared in one transaction before the app restarts at
 onboarding; feeds, summary-version history, and AI usage records are preserved.
 History retains summary text and source URLs after article deletion. Reset is
 not a complete data-erasure command and cannot reset the usage allowance.
-A failed reset rolls back and does
-not relaunch the app. A missing local SQLite database is a no-op.
-The queued refresh does no feed work until you select categories again.
+A failed reset rolls back and does not relaunch the app. A PostgreSQL failure
+never falls back to SQLite. A missing local SQLite database exits successfully
+without creating it, relaunching, or posting refresh (tracked services have
+already been stopped). The queued refresh does no feed work until you select
+categories again.
+
+Reset stops tracked application services and refuses deletion while an untracked
+HTTP service responds on either application port. It calls `app.reset_feed`
+through the backend Python environment; SQLite uses `BEGIN IMMEDIATE`, and
+PostgreSQL uses its connection transaction. The reset also clears focused
+interests and summary style, including compatibility with legacy preference
+tables missing those columns. Read state disappears with article rows; retained
+versions lose their article references and are not automatically reattached to
+re-ingested URLs. Repeating a reset on an empty article table is supported.
+
+The database transaction is atomic, but the stop/reset/relaunch sequence is not:
+a failed restart does not undo a completed reset. After relaunch, a fresh page
+load shows onboarding. Only its final save starts selected-category ingestion;
+with default settings, new headlines still require a summary request.
 
 Use the manual commands below when active development requires backend reloads.
 
