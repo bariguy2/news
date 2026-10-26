@@ -29,6 +29,30 @@ Read `docs/plan_mvp.md` in full before implementing anything. It defines the int
 
 Treat the plan as the design baseline and this file as the living record of the repository's actual state. When implementation differs from the plan, document the current behavior and the reason for the deviation here.
 
+## Plan document lifecycle
+
+Plan Markdown files describe unfinished work. Once a plan's full scope is
+implemented and its acceptance criteria are verified, delete the plan file as
+part of completing that work rather than leaving a stale completed plan behind.
+
+Before deleting it:
+
+1. Move lasting behavior, API contracts, design rationale, and operating
+   instructions into the appropriate maintained documentation (README, AGENTS.md,
+   or an active product/design reference).
+2. Record completion and actual verification results in AGENTS.md. Do not delete
+   a plan while required work or verification remains unfinished.
+3. Update links and instructions that point to the removed file, including any
+   instruction to read it before implementing work.
+4. Check the documentation diff and links. Git retains committed plan versions;
+   preserve useful uncommitted content in maintained docs before deleting it.
+   Do not create a duplicate archive Markdown file solely to keep plan history.
+
+An active roadmap can contain completed milestones and still have unfinished
+scope. `docs/plan_mvp.md` currently serves that role and remains while its expanded
+product vision is unfinished. When that full plan is achieved, apply the same
+consolidate-and-delete rule and update the authoritative-plan guidance above.
+
 ## Architecture and stack
 
 The system uses:
@@ -104,6 +128,19 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Completed-plan cleanup rule added (2026-10-25)
+
+At the user's request, plan files must be deleted after their full scope and
+acceptance checks are complete. Lasting information moves into maintained docs,
+completion/verification is recorded here, and links are updated in the same
+change. Git keeps committed history; uncommitted information must be preserved
+explicitly. No duplicate archive files are needed. The still-active product
+roadmap remains until its expanded scope is achieved.
+
+The rule is defined in AGENTS.md and linked from CLAUDE.md and the product plan.
+Verification: local documentation links and `git diff --check`; documentation
+only, with no application tests or long-running processes required.
 
 ### Expanded product vision recorded (2026-10-25)
 

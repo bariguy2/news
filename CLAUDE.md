@@ -17,6 +17,12 @@ The four overlapping launcher, reset, pipeline-scoping, and selective-summary
 plans were consolidated into those documents. Older descriptions below may be
 historical; resolve conflicts against current code and AGENTS.md.
 
+Follow the [plan document lifecycle](AGENTS.md#plan-document-lifecycle): after a
+plan's full scope is implemented and verified, move lasting information into
+maintained docs, record completion, update references, and delete the plan file.
+Use Git for committed history instead of retaining completed plans or archive
+copies. Keep active roadmaps with unfinished scope.
+
 ## What this is
 
 A personal, local prototype of a Google-News-style aggregator: RSS headlines get an AI-generated two-part summary (neutral facts, then an opinionated "impact" paragraph) via a local LLM, with a link out to the original source. Single-user, no auth, runs on localhost on a Mac mini — not a production system.

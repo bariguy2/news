@@ -10,6 +10,13 @@ on 2026-10-25; the application has not yet been changed to implement that expans
 local-only, automatic-summary design was superseded by the hosted-AI extension
 on 2026-10-21. Its technical baseline remains documented below for future work.
 
+Follow the [plan document lifecycle](../AGENTS.md#plan-document-lifecycle): delete
+a plan Markdown file once its full scope and acceptance checks are complete,
+after consolidating lasting information and updating references. Git preserves
+committed history. This product roadmap remains active because the expanded
+vision below is not yet implemented; completed baseline milestones alone do not
+make the whole plan complete.
+
 ## Product goal and scope
 
 Build a website and a mobile app that people can access on their devices at any
