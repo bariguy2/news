@@ -8,7 +8,20 @@ When explaining how something works (a bug, a feature, a workflow), default to p
 
 ## Project state
 
-The MVP is fully built and runnable: a FastAPI backend (`backend/`), a Vite/React frontend (`frontend/`), launch/reset shell scripts (`scripts/`), and backend + frontend + end-to-end tests all exist and are verified. The `docs/plan_*.md` files are now **historical design docs**, not TODO lists — `plan_mvp.md` covers the original build, `plan_launch_UI.md` covers `scripts/start.sh`, `plan_reset_feed.md` covers `scripts/reset-feed.sh`, and `plan_pipeline_scoping.md` covers the selected-category/48-hour pipeline optimization. This file (CLAUDE.md) is the living summary; if it ever disagrees with the code, correct this file to match the code.
+The repository contains a FastAPI backend (`backend/`), a Vite/React frontend
+(`frontend/`), lifecycle scripts (`scripts/`), and backend, frontend, and E2E
+tests. `docs/plan_mvp.md` is the current product baseline, scope, and acceptance
+criteria; README contains operating instructions, and AGENTS.md is the
+authoritative repository guidance and implementation/verification history.
+The four overlapping launcher, reset, pipeline-scoping, and selective-summary
+plans were consolidated into those documents. Older descriptions below may be
+historical; resolve conflicts against current code and AGENTS.md.
+
+Follow the [plan document lifecycle](AGENTS.md#plan-document-lifecycle): after a
+plan's full scope is implemented and verified, move lasting information into
+maintained docs, record completion, update references, and delete the plan file.
+Use Git for committed history instead of retaining completed plans or archive
+copies. Keep active roadmaps with unfinished scope.
 
 ## What this is
 
