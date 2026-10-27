@@ -41,7 +41,7 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   expect(beforeSave.onboarded).toBe(false)
   await page.screenshot({ path: 'test-results/news-onboarding-interests-desktop.png', fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: 'test-results/news-onboarding-interests-mobile.png', fullPage: true })
+  await page.screenshot({ path: 'test-results/news-onboarding-interests-mobile.png', fullPage: false })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.getByRole('button', { name: 'Continue' }).click()
@@ -93,7 +93,7 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
 
   await expect(page).toHaveURL(/\/feed$/)
   await expect(page.getByRole('heading', { name: 'Your briefing' })).toBeVisible()
-  await expect(page.locator('.story-list h2').first()).toHaveText('Browser-tested technology story')
+  await expect(page.locator('.story-list h2').first()).toHaveText('Technology story you can choose')
   await expect(page.getByText('Browser-tested technology story')).toBeVisible()
   await expect(page.getByText('Technology story awaiting a summary')).toBeVisible()
   await expect(page.getByText('Summary in progress')).toBeVisible()
@@ -224,7 +224,7 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await page.setViewportSize({ width: 390, height: 600 })
   await expect(page.getByRole('heading', { name: 'Summary processing' })).toHaveCount(0)
   const chosenSummary = page.getByRole('link', { name: 'Open summary: Technology story you can choose' })
-  // Keep the saved offset reachable after this card moves to the first row.
+  // Save a reading offset near the top of the card for the return visit.
   // Minimal scrolling can leave it so low that restoring it needs scrollY < 0.
   await chosenSummary.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
   const chosenOffset = (await chosenSummary.boundingBox()).y

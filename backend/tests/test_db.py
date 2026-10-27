@@ -62,7 +62,7 @@ class DatabaseTests(unittest.TestCase):
             ).fetchone()
 
         self.assertTrue(self.db_path.is_file())
-        self.assertEqual({"feeds", "articles", "preferences", "summary_versions", "ai_budgets", "ai_attempts"}, tables)
+        self.assertEqual({"feeds", "articles", "preferences", "summary_versions", "ai_budgets", "ai_attempts", "feed_fetch_state", "feed_fetch_runs", "article_discoveries"}, tables)
         self.assertIn("idx_articles_published", indexes)
         self.assertIn("idx_articles_category", indexes)
         self.assertEqual(len(db.STARTER_FEEDS), len(feeds))
@@ -231,6 +231,7 @@ class PostgresDatabaseTests(unittest.TestCase):
     def test_postgres_initialization_uses_private_schema_and_seeds(self) -> None:
         connection = MagicMock()
         connection.__enter__.return_value = connection
+        connection.execute.return_value.fetchone.return_value = None
         with (
             patch.object(db, "DATABASE_URL", "postgresql://localhost/postgres"),
             patch.object(db, "get_conn", return_value=connection),
@@ -241,7 +242,7 @@ class PostgresDatabaseTests(unittest.TestCase):
         self.assertTrue(any("CREATE SCHEMA IF NOT EXISTS news" in query for query in queries))
         self.assertTrue(any("CREATE TABLE IF NOT EXISTS news.articles" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS read_at" in query for query in queries))
-        self.assertEqual(6, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
+        self.assertEqual(9, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS focused_interests" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS summary_style" in query for query in queries))
         self.assertEqual(len(db.STARTER_FEEDS), sum("INSERT INTO feeds" in query for query in queries))
@@ -257,6 +258,8 @@ class StartupTests(unittest.TestCase):
         scheduler = MagicMock()
         with (
             patch("app.main.init_db") as init_db_mock,
+            patch("app.main.COLLECTION_MODE", "legacy"),
+            patch("app.main.stop_summary_dispatch"),
             patch("app.main.create_scheduler", return_value=scheduler) as create_mock,
         ):
             asyncio.run(run_lifespan())

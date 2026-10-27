@@ -92,3 +92,57 @@ ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS summary_version_id TEXT;
 ALTER TABLE news.summary_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE news.ai_budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE news.ai_attempts ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE news.feeds ADD COLUMN IF NOT EXISTS catalog_key TEXT;
+ALTER TABLE news.feeds ADD COLUMN IF NOT EXISTS publisher_key TEXT;
+ALTER TABLE news.feeds ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en';
+ALTER TABLE news.feeds ADD COLUMN IF NOT EXISTS regions TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE news.feeds ADD COLUMN IF NOT EXISTS poll_seconds INTEGER NOT NULL DEFAULT 120;
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS canonical_url TEXT;
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS discovered_at TEXT;
+
+CREATE TABLE IF NOT EXISTS news.feed_fetch_state (
+    feed_id BIGINT PRIMARY KEY REFERENCES news.feeds(id),
+    next_fetch_at TEXT NOT NULL,
+    etag TEXT,
+    last_modified TEXT,
+    effective_url TEXT,
+    last_attempt_at TEXT,
+    last_success_at TEXT,
+    failure_count INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT,
+    http_status INTEGER,
+    cooldown_until TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_feed_due ON news.feed_fetch_state(next_fetch_at);
+CREATE TABLE IF NOT EXISTS news.feed_fetch_runs (
+    id TEXT PRIMARY KEY,
+    feed_id BIGINT NOT NULL REFERENCES news.feeds(id),
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    committed_at TEXT,
+    outcome TEXT NOT NULL,
+    http_status INTEGER,
+    bytes_received INTEGER NOT NULL DEFAULT 0,
+    parsed_count INTEGER NOT NULL DEFAULT 0,
+    inserted_count INTEGER NOT NULL DEFAULT 0,
+    duplicate_count INTEGER NOT NULL DEFAULT 0,
+    rejected_count INTEGER NOT NULL DEFAULT 0,
+    changed_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_feed_runs_time ON news.feed_fetch_runs(finished_at);
+ALTER TABLE news.feed_fetch_runs ADD COLUMN IF NOT EXISTS committed_at TEXT;
+CREATE TABLE IF NOT EXISTS news.article_discoveries (
+    article_id BIGINT NOT NULL REFERENCES news.articles(id) ON DELETE CASCADE,
+    feed_id BIGINT NOT NULL REFERENCES news.feeds(id),
+    observed_url TEXT NOT NULL,
+    category TEXT NOT NULL,
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    PRIMARY KEY (article_id, feed_id, observed_url)
+);
+CREATE INDEX IF NOT EXISTS idx_discovery_category ON news.article_discoveries(category, article_id);
+
+ALTER TABLE news.feed_fetch_state ENABLE ROW LEVEL SECURITY;
+ALTER TABLE news.feed_fetch_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE news.article_discoveries ENABLE ROW LEVEL SECURITY;

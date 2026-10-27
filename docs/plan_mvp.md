@@ -1,10 +1,13 @@
 # News Summary Service — Product Vision and Implementation Plan
 
-Last reconciled with the repository: 2026-10-25.
+Last reconciled with the repository: 2026-10-27.
 
 This document separates the approved product destination from the implemented
 local MVP and the future work connecting them. The product vision was expanded
-on 2026-10-25; the application has not yet been changed to implement that expansion.
+on 2026-10-25. Independent collection and single-user preference ranking are now
+implemented. Their scoped revamp is complete after the user removed the seven-day
+observation and formal geographic review requirements; the remaining product
+phases and broader service targets are still open.
 [AGENTS.md](../AGENTS.md) records implementation history and verification results;
 [README.md](../README.md) provides setup and operating commands. The original
 local-only, automatic-summary design was superseded by the hosted-AI extension
@@ -102,24 +105,24 @@ polling strategy, and infrastructure still need implementation designs.
 
 ## Current repository baseline — implemented, not the complete product
 
-The running app remains local and single-user, with eight curated RSS feeds and
-shared preferences, read state, and published summaries across clients using
-the same database. There are no accounts, deployed always-available service,
-mobile app, event groups, or source tabs. Refreshes run every 30 minutes and do
-not satisfy the new five-minute target. Exact URL uniqueness handles ingestion
-duplicates; repeated copies at different URLs are not comprehensively detected.
+The running app remains local and single-user, with 18 reviewed RSS feeds and
+shared preferences, read state, and published summaries across clients using the
+same database. There are no accounts, hosted always-available service, mobile app,
+event groups, or source tabs. An independent collector checks due feeds every ten
+seconds and normally polls healthy sources every two minutes plus jitter. This
+supports the five-minute target but does not establish it in live operation.
 
-Focused interests are saved but **do not yet filter, rank, fetch, or summarize
-articles**. Broad categories drive ingestion and feed filtering. Summary style
-already guides new generation; changing it does not rewrite published output.
-Currently, **Summarize** queues work on a feed card, and completed cards open
-the detail route. Moving into an article view immediately on request is future
-UI/API work, not existing behavior. Keep the REST API client-agnostic and evolve
-the working implementation rather than treating this plan as a replacement build.
+Broad categories drive ingestion and list inclusion. Focused interests now rank
+titles/excerpts within recent bands using deterministic aliases/full team names,
+with publisher diversification. New URL tracking variants can share canonical
+identity; legacy collisions and different publisher reports remain separate.
+Summary style guides new generation without rewriting published output.
+**Summarize** still queues work on a feed card; completed cards open details.
+Immediate pending-detail navigation remains future work.
 
 The current data path is:
 
-`Selected-category RSS -> stored headlines -> requested extraction/AI -> saved summary/version -> REST API -> React`
+`Selected-category concurrent RSS -> stored headlines -> category/interest-ranked REST feed -> requested extraction/AI -> saved summary/version`
 
 The target conceptual path is:
 
@@ -135,7 +138,7 @@ The target conceptual path is:
 | AI | Groq `openai/gpt-oss-120b` default; Gemini `gemini-3.5-flash-lite` alternative; optional Ollama `llama3.1:8b` | Configurable streaming HTTPX adapters; no automatic provider fallback |
 | Summary format | Literal `===FACTS===` and `===IMPACT===` markers | Strict parsing shared by all providers |
 | Source text | `trafilatura` extraction with RSS excerpt fallback | Ground summaries in available text without exposing extracted text through the API |
-| Scheduling | APScheduler in FastAPI lifespan, immediate startup job and 30-minute interval | One local backend process; no external queue |
+| Scheduling | Lifespan-owned collector; separate APScheduler summary recovery and retention | Independent workloads within one local backend process |
 | Generation | On request by default, with bounded concurrent workers | Avoid spending AI allowance on unopened stories |
 
 Provider/model names above are repository defaults, not a claim about current
@@ -164,16 +167,19 @@ The schema files are `backend/app/schema.sql` and
 `backend/app/schema_postgres.sql`; PostgreSQL uses the private `news` schema
 with RLS enabled. Connections return named rows and close on context exit.
 
-The six tables are:
+The nine tables are:
 
 | Table | Purpose |
 |---|---|
-| `feeds` | Eight curated sources, categories, and enabled flags |
+| `feeds` | Reviewed catalog, publisher/category/region metadata, enabled flags |
 | `articles` | URL-unique headlines, source text, summary state, published sections, read timestamp, version pointer |
 | `preferences` | Single row (`id=1`): onboarding, selected categories, focused interests, summary style |
 | `summary_versions` | Immutable published output with provider/model/prompt attribution |
 | `ai_budgets` | Independent monthly summary/evaluation usage totals |
 | `ai_attempts` | Durable reservations, usage, outcomes, latency, and estimated charges |
+| `feed_fetch_state` | Source schedules, HTTP validators, retry and cooldown state |
+| `feed_fetch_runs` | Seven-day source outcomes and timing diagnostics |
+| `article_discoveries` | Original feed/URL/category provenance for deduplicated articles |
 
 Startup migrates `read_at`, `summary_version_id`, focused interests, and summary
 style without clearing existing data. Legacy summaries receive archived versions
@@ -182,15 +188,16 @@ and usage; version `article_id` becomes null when its article is deleted.
 
 ### Step 2 — Curated feeds
 
-`STARTER_FEEDS` in `backend/app/db.py` is the seed source of truth:
+`backend/app/ingest/sources.json` is the reviewed catalog; `STARTER_FEEDS` remains
+a compatibility view used by legacy code/tests:
 
 | Category | Sources |
 |---|---|
-| World | BBC World News, NPR News |
+| World | BBC World News, NPR News, Guardian World, Al Jazeera English, DW World |
 | Tech | TechCrunch, Ars Technica, The Verge |
-| Sports | ESPN Top Headlines |
-| Business | CNBC Business |
-| Science | NASA Breaking News |
+| Sports | ESPN Top Headlines, BBC Sport, Guardian Sport |
+| Business | CNBC Business, BBC Business, Guardian Business |
+| Science | NASA Breaking News, BBC Science & Environment, Guardian Science, ScienceDaily |
 
 From `backend/`, `.venv/bin/python -m app.ingest.rss` checks the configured starter
 URLs without writing articles. Live feed availability is a separate integration
@@ -198,22 +205,25 @@ check; it must not be inferred from a historical successful run.
 
 ### Step 3 — RSS ingestion
 
-`fetch_all_feeds(conn, categories, parse=..., now=...)` in
-`backend/app/ingest/rss.py` fetches enabled feeds in selected categories; an empty
-selection fetches nothing. It normalizes publication timestamps to UTC and skips
-entries older than 48 hours. Undated entries are accepted with a fetch timestamp.
-Missing title/URL entries and failed HTTP responses are skipped; usable entries
-from partially parsed feeds can still be ingested.
+The default collector in `backend/app/ingest/collector.py` performs bounded
+concurrent HTTPX requests, parses response bytes with feedparser, and publishes
+each source through a short transaction in `storage.py`. Empty category selection
+fetches nothing. UTC publication times older than 48 hours are skipped; invalid
+or implausibly future dates become undated and use first fetch time for retention.
+Partial feeds can publish usable entries but remain degraded and do not adopt
+new validators. Network failures use persisted backoff and origin cooldowns.
 
-`ON CONFLICT(url) DO NOTHING RETURNING id` deduplicates by exact article URL.
-New rows explicitly use `unrequested`; the schema's legacy `pending` default
-remains for compatibility. The caller owns the ingestion transaction. New category
-selections fetch what is still available in RSS; there is no historical backfill
-or URL canonicalization. Undated stories use their original fetch time for retention.
+New rows remain `unrequested`. Conservative canonical URL keys collapse tracking
+variants while retaining original URLs and feed/category discovery records.
+Legacy collisions preserve historical rows; article content remains insert-only.
+There is no historical backfill or event grouping. Conditional 304s update source
+health without parsing a body. Reset clears validators before later refill.
+The old sequential `fetch_all_feeds` remains only in the explicit legacy mode.
 
 ### Step 4 — Article extraction
 
-`backend/app/ingest/extract.py` downloads and extracts text when a summary is
+`backend/app/ingest/extract.py` bounds and validates HTTPX downloads, then uses
+trafilatura to extract text when a summary is
 processed. Missing or shorter-than-200-character output and extraction exceptions
 return `(None, False)` so the pipeline uses the RSS excerpt. Persist extracted
 text for pipeline use only; never include it in API responses or article search.
@@ -242,23 +252,26 @@ Zero blocks hosted calls in that scope. Keys and reasoning text stay private.
 
 ### Step 6 — Pipeline and scheduling
 
-`backend/app/scheduler.py` coordinates full refreshes and summary-only runs.
-Full refreshes read preferences, skip all work for empty category selection,
-purge articles older than 48 hours, ingest selected feeds, then process pending
-work in selected categories. `AUTO_SUMMARY_LIMIT=0` disables automatic generation;
-a positive value queues only that fetch's newest inserted stories, never an
-existing untouched backlog. Ingestion is committed before workers start.
+FastAPI lifespan owns the independent collector. APScheduler runs requested
+summary recovery every ten seconds and retention every five minutes. Preference
+updates and manual refreshes make healthy selected sources due, respecting
+minimum request gaps, retries, and publisher cooldowns. Summary requests never
+wait for collection. Pending work survives restart and is protected from the
+48-hour purge until it reaches a terminal state.
 
-`run_requested_summaries()` drains pending work without fetching, purging, or
-requiring selected categories. Workers run extraction and generation with an
-immutable style snapshot; the coordinator publishes article/version changes and
-commits per article. Workers use separate connections for AI usage accounting.
-`PIPELINE_CONCURRENCY` defaults to three and is bounded to one through eight.
-Overlapping triggers queue another cycle; a queued full refresh retains its
-fetch requirement. Pending work persists across restarts, subject to full-refresh
-category and retention rules. Coordination and progress require one backend
-process. Pending work is dispatched by `COALESCE(published_at, fetched_at) DESC,
-id DESC`; results are committed as workers finish, so completion order can differ.
+`AUTO_SUMMARY_LIMIT=0` disables automatic generation. A positive limit applies
+once to a bounded due-source sweep's newest inserted stories, never once per
+source or to the old untouched backlog. Each source commits before the sweep
+finishes. Workers use immutable style snapshots and independent usage connections;
+the summary coordinator closes read transactions before AI work and publishes
+through short retried database-only transactions. Default AI concurrency remains
+three. Shutdown drains in-flight work and leaves undispatched requests durable.
+
+`COLLECTION_MODE=legacy` restores the older 30-minute shared coordinator for
+rollback, retaining the additive schema. Only one mode/process may own a database.
+Operating contracts and diagnostics are in
+[README](../README.md#article-collection-and-diagnostics); actual verification
+results and limitations are recorded in [AGENTS.md](../AGENTS.md).
 
 ### Step 7 — REST API
 
@@ -267,7 +280,7 @@ CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`
 
 | Endpoint | Contract |
 |---|---|
-| `GET /articles?category=Tech,World&limit=50&q=keyword` | All four summary states; category and literal case-insensitive phrase search before limit; ordered by `published_at DESC, id DESC` |
+| `GET /articles?category=Tech,World&limit=50&q=keyword&sort=briefing` | Category/search before ranking and limit; `legacy` (default) completed-first, `recent` publication-first, `briefing` recency/interest/diversity order |
 | `GET /articles/{id}` | Completed summary only; 404 for missing or incomplete articles |
 | `POST /articles/{id}/summarize` | Atomically queue untouched/failed work; reuse pending/completed work; 404 if missing; `regenerate=true` returns 403 |
 | `POST /articles/{id}/read` | Idempotently persist and return first-open `read_at` |
@@ -313,8 +326,8 @@ The feed polls every five seconds while empty or containing pending summaries,
 and every fifteen seconds otherwise. Pending progress polls every second;
 a terminal result enables opening/retrying immediately. Progress is estimated,
 monotonic within an attempt sequence, and reaches 100% only after successful
-publication. Read means opened, including source-link middle-clicks, rather
-than proof of reading completion.
+publication. Summary read means the summary was opened, not proof of reading
+completion. Original-source opens do not change summary read status.
 
 Background polls retain the search query and avoid the initial loading indicator.
 Older in-flight list responses cannot overwrite newer terminal progress updates.
@@ -356,7 +369,7 @@ A live one-article smoke test is recorded in AGENTS.md. A representative 30–50
 article comparison and human review remain follow-up work; the evaluator is
 fallible and never automatically selects the production provider.
 
-## Proposed delivery phases — not implemented
+## Product delivery phases — partial implementation
 
 This sequence bridges the current code to the agreed product. It is a planning
 sequence, not a commitment to specific vendors, source counts, or release dates.
@@ -366,6 +379,14 @@ explicit migrations; preserve the working API where possible and document change
 
 ### Phase 1 — Broader, prompt, resilient headline collection
 
+The scoped RSS collection and single-user preference-ranking revamp is delivered;
+verification and limitations are recorded in [AGENTS.md](../AGENTS.md). Its
+focused plan was deleted after the user removed the seven-day observation and
+formal geographic coverage review from required scope. Neither check was
+completed. The broader worldwide coverage and five-minute freshness targets
+remain product goals, not verified guarantees. Accounts, event grouping, and
+hosting retain their separate roadmap scope.
+
 Extend `backend/app/ingest/rss.py`, feed configuration, and scheduling to support
 worldwide English coverage from a larger, maintainable selection of free sources.
 Choose acquisition methods after evaluating actual coverage, freshness, and
@@ -373,9 +394,8 @@ reliability; no paid news provider or earlier proposed feed catalog is selected.
 Plan bounded fetches, independent failure recovery, and incremental visibility
 so headline delivery does not wait for a slow source or summary batch.
 
-The present pipeline uses one coordinator for ingestion and summaries. Design
-their scheduling boundaries so requested AI work and news collection cannot
-starve each other. Retain durable summary requests and accounting. Reassess
+The implemented collector and summary coordinator now run independently;
+continue validating their isolation and resource bounds under representative load. Retain durable summary requests and accounting. Reassess
 the 48-hour deletion window for breaking-story updates, grouped reports, and
 cross-device article links; do not silently change retention or drop history.
 
@@ -383,6 +403,14 @@ Acceptance: measure source-to-feed delay against the five-minute target, report
 coverage gaps and unknown timing, and show that one slow/failing source or AI
 request does not stall other headlines. Verify restart recovery, no duplicate
 inserts, and varied usable results across representative selected categories.
+
+Future acquisition choices are conditional, not prerequisites for closing the
+delivered local revamp. Consider WebSub only for useful sources advertising a hub
+and after a public callback is available; design subscription verification,
+renewal, authenticated delivery, duplicate handling, and polling recovery.
+Consider a news API only for a demonstrated coverage or freshness gap, comparing
+unique coverage, attribution, timestamps, quotas, cost, permitted use, and article
+access. Keep adapters behind the existing ingestion contract; no vendor is chosen.
 
 ### Phase 2 — Article identity and event groups
 
@@ -393,6 +421,8 @@ and attribution; a group is a navigation structure, not a shared factual record.
 Keep distinct reports accessible through labeled source tabs. If duplicate
 syndicated copies are collapsed, preserve their publisher/source provenance.
 Uncertain matches should stay separate rather than hide unrelated reporting.
+Validate false merges against a representative labeled set of same-event and
+different-event articles before exposing source tabs.
 
 The database needs a distinction between article identity and event membership.
 The API needs group metadata and a list of source articles while retaining an
@@ -482,7 +512,7 @@ user-owned processes and credentials; terminate and verify every test process.
 The historical physical interruption of the user's Ollama service was not
 performed; automated failure tests cover unavailability without that disruption.
 
-1. Initialize SQLite and verify six tables, eight seeds, constraints, migration,
+1. Initialize SQLite and verify nine tables, 18 seeds, constraints, migration,
    and repeat initialization. Use connection-local temporary tables for opt-in
    PostgreSQL reset/accounting/version checks.
 2. Check live feeds separately; verify selected-category ingestion, recency,

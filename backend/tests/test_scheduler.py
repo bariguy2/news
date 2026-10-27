@@ -25,6 +25,7 @@ NOW = datetime(2026, 8, 27, 12, 0, tzinfo=UTC)
 
 class PipelineTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.enterContext(patch.object(scheduler_module, "COLLECTION_MODE", "legacy"))
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = Path(self.temp_dir.name) / "news.db"
         self.db_path_patch = patch.object(db, "DB_PATH", self.db_path)
@@ -593,6 +594,7 @@ class PipelineTests(unittest.TestCase):
 
 
 class SchedulerConfigurationTests(unittest.TestCase):
+    @patch("app.scheduler.COLLECTION_MODE", "legacy")
     @patch("app.scheduler.BackgroundScheduler")
     def test_creates_immediate_single_instance_interval_job(
         self, scheduler_class_mock

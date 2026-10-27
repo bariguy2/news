@@ -15,6 +15,8 @@ from app.summarize.style import SummaryStyle
 
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.enterContext(patch("app.main.COLLECTION_MODE", "legacy"))
+        self.enterContext(patch("app.main.stop_summary_dispatch"))
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = Path(self.temp_dir.name) / "news.db"
         self.db_path_patch = patch.object(db, "DB_PATH", self.db_path)

@@ -6,7 +6,7 @@ from app.ingest.extract import MIN_EXTRACTED_TEXT_CHARS, extract_full_text
 
 class ArticleExtractionTests(unittest.TestCase):
     @patch("app.ingest.extract.trafilatura.extract")
-    @patch("app.ingest.extract.trafilatura.fetch_url")
+    @patch("app.ingest.extract.download_article")
     def test_returns_trimmed_full_text_when_extraction_is_long_enough(
         self, fetch_url_mock, extract_mock
     ) -> None:
@@ -26,7 +26,7 @@ class ArticleExtractionTests(unittest.TestCase):
         )
 
     @patch("app.ingest.extract.trafilatura.extract")
-    @patch("app.ingest.extract.trafilatura.fetch_url")
+    @patch("app.ingest.extract.download_article")
     def test_missing_download_signals_excerpt_fallback(
         self, fetch_url_mock, extract_mock
     ) -> None:
@@ -39,7 +39,7 @@ class ArticleExtractionTests(unittest.TestCase):
         extract_mock.assert_not_called()
 
     @patch("app.ingest.extract.trafilatura.extract")
-    @patch("app.ingest.extract.trafilatura.fetch_url", return_value="downloaded")
+    @patch("app.ingest.extract.download_article", return_value="downloaded")
     def test_missing_or_short_extraction_signals_excerpt_fallback(
         self, _fetch_url_mock, extract_mock
     ) -> None:
@@ -50,7 +50,7 @@ class ArticleExtractionTests(unittest.TestCase):
                     result = extract_full_text("https://example.com/story")
                 self.assertEqual((None, False), result)
 
-    @patch("app.ingest.extract.trafilatura.fetch_url")
+    @patch("app.ingest.extract.download_article")
     def test_network_exception_is_contained_and_signals_fallback(
         self, fetch_url_mock
     ) -> None:
@@ -63,7 +63,7 @@ class ArticleExtractionTests(unittest.TestCase):
         self.assertTrue(any("request timed out" in line for line in logs.output))
 
     @patch("app.ingest.extract.trafilatura.extract")
-    @patch("app.ingest.extract.trafilatura.fetch_url", return_value="downloaded")
+    @patch("app.ingest.extract.download_article", return_value="downloaded")
     def test_extractor_exception_is_contained_and_signals_fallback(
         self, _fetch_url_mock, extract_mock
     ) -> None:

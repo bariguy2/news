@@ -155,7 +155,9 @@ PostgreSQL uses its connection transaction. The reset also clears focused
 interests and summary style, including compatibility with legacy preference
 tables missing those columns. Read state disappears with article rows; retained
 versions lose their article references and are not automatically reattached to
-re-ingested URLs. Repeating a reset on an empty article table is supported.
+re-ingested URLs. Discovery records cascade with deleted articles. Fetch validators
+and due state are cleared so an unchanged publisher feed can refill after the
+next category selection; source definitions and operator enable flags remain. Repeating a reset on an empty article table is supported.
 
 The database transaction is atomic, but the stop/reset/relaunch sequence is not:
 a failed restart does not undo a completed reset. After relaunch, a fresh page
@@ -193,9 +195,10 @@ removing a category clears its details, and removing a sport clears its teams.
 Only **Build my briefing** on the final screen saves and completes onboarding. A failed save keeps
 the choices available for retry.
 
-Detailed interests are saved for upcoming backend support. They do **not**
-currently filter, rank, fetch, or summarize articles; the feed still uses broad
-categories. The second screen makes this limitation visible. Existing users
+Detailed interests prioritize recent stories within selected categories. Matching
+uses article titles/excerpts, topic aliases, and full team names; it makes no AI
+calls and does not exclude every unmatched story. Custom interests use exact
+phrases and may miss synonyms. Broad categories remain the inclusion boundary. Existing users
 are not forced through onboarding again. Reloading an unfinished onboarding
 starts a fresh selection; there is no saved draft.
 
@@ -215,7 +218,7 @@ for Impact. A local illustrative preview types out Facts followed by Impact
 with a blinking caret when choices change, without calling the model. The
 completed layout is reserved to avoid shifting controls while text appears.
 Screen readers receive the complete text; reduced-motion preferences show it
-immediately. Unlike the focused topics, summary style is already used by the
+immediately. Summary style is used by the
 configured AI provider for newly generated summaries and operator replacements.
 Published summaries are shared and reused; a new preference does not rewrite
 them. There is no reader regeneration button. Facts remain grounded and neutral
@@ -239,10 +242,12 @@ require a new result directory. Facts and Impact markers remain
 unchanged, and article details safely render plain paragraphs and simple lists
 without interpreting model-provided HTML.
 
-The scheduler runs immediately when the backend starts and then every 30
-minutes. Before onboarding it has no selected categories and does no feed work.
-Saving preferences triggers an immediate refresh that ingests only the selected
-categories and only stories from the latest 48 hours. Up to three requested
+Collection starts with the backend, checks for due feeds every ten seconds, and
+normally rechecks each healthy source after two minutes plus a small stagger.
+Before onboarding it has no selected categories and does no feed work. Saving
+preferences makes selected sources due, subject to retry/cooldown limits. Stories
+older than 48 hours are excluded; pending summary requests are protected from
+retention until they finish or fail. Up to three requested
 articles are extracted and summarized concurrently. Automatic generation is
 off by default (`AUTO_SUMMARY_LIMIT=0`). Choose **Summarize** on an
 article to queue it, or follow its original-source link. Untouched stories
@@ -268,21 +273,24 @@ queue a replacement from `backend/`:
 .venv/bin/python -m app.summarize.manage regenerate 123
 ```
 
-This queues work for the next scheduler refresh or **Refresh feed** action;
-it does not launch another worker. Successful replacements publish a new
+This queues work for the independent summary recovery job, which checks every
+ten seconds in the default collection mode; it does not launch another worker. Successful replacements publish a new
 immutable version and preserve earlier versions and read state. Failures keep
 the old stored sections but use the existing failed-card/retry flow; pending or
 failed details remain unavailable. Detail responses include `summary_version_id`.
 Startup archives existing summaries as `legacy` with unknown model attribution.
 
-Completed summaries appear at the top of the feed, followed by all other
-articles. Each group stays newest first by publication time, with undated
-stories last and article ID breaking ties. This ordering applies within the
-current category/search filters and before the API's result limit when opening
-the feed, reloading it or changing the search. While browsing, existing cards
-keep their relative order as progress updates; Open summary becomes available
-immediately in place, and new arrivals append below the current cards. Leaving
-and returning to the feed applies the summarized-first order again.
+The web feed requests `sort=briefing`: newer recency bands (0–2, 2–6, 6–24,
+24–48 hours) precede older ones, and interest matches rank higher within a band.
+Full team matches precede topic matches. A soft publisher limit promotes variety
+when alternatives exist; undated articles follow dated ones. Summary completion
+does not promote a card. Categories/search filter before ranking and the existing
+50-result limit. The feed is a selection, not every collected article.
+
+The API also accepts `sort=recent` for publication order. Omitting `sort` retains
+completed-first ordering for older clients. While browsing, cards keep their
+relative order through polling; Open summary becomes available in place and new
+arrivals append below. A new visit, reload, or search applies fresh ranking.
 
 Opening a summary preserves your feed search and place for return through
 **Your briefing** or browser Back. After fresh results load, the opened article
@@ -381,6 +389,87 @@ and estimated. It does not expose article text or partially generated summaries.
 Tracking lives in memory for the current single-process backend. After a
 restart, persisted pending work resumes from a fresh estimate; completed and
 failed states remain authoritative in the database.
+
+## Article collection and diagnostics
+
+The reviewed catalog is `backend/app/ingest/sources.json`: 18 feeds from 12
+publishers across World, Tech, Sports, Business, and Science. Catalog metadata
+records intended coverage and review notes; it is not a measurement of every
+article's location. Existing feed IDs and operator-disabled flags survive startup.
+The catalog includes additional BBC/Guardian sections, ScienceDaily, Al Jazeera,
+and DW. Publisher-specific usage limitations need reassessment before public or
+commercial deployment; the app remains a local single-user prototype.
+
+The lifespan-owned collector fetches up to eight sources concurrently (two per
+origin), with connection/read timeouts, a 20-second overall request deadline,
+a 5 MiB decoded response cap, and at most five redirects. HTTP(S) destinations
+and redirects are checked against private/local addresses. Article extraction
+uses the same bounded download policy before trafilatura; failure still falls
+back to the saved RSS excerpt. DNS checks do not constitute a hardened public
+arbitrary-URL proxy; public feed submission is unsupported.
+
+Each source publishes through a short transaction independently of AI workers.
+ETag/Last-Modified conditional requests avoid downloading unchanged feeds.
+Retries, publisher cooldowns, and the next check time persist across restarts.
+Manual refresh coalesces requests, respects a 30-second minimum gap, and cannot
+bypass failure backoff or Retry-After. Partial feeds publish usable entries but
+retain a degraded status and do not adopt new cache validators.
+
+Headlines, provenance, validators, and source state commit together; a failed
+transaction leaves the source eligible for retry without skipping unseen entries.
+Fetch-to-commit telemetry is a separate nullable diagnostic write, so a reporting
+failure cannot undo publication. Parsing runs off the event loop with bounded
+input, but an already-running parser thread cannot be forcibly cancelled.
+
+Canonical identity removes fragments, default ports, and an explicit list of
+tracking parameters. It preserves unknown parameters, path spelling, and distinct
+publisher reports. Original URLs and feed/category discovery records remain.
+Category filtering includes secondary feed membership; the public `category`
+field remains the primary display category. Legacy collisions preserve both
+article rows; new matches use the oldest canonical representative. Existing
+article text/summaries are not silently overwritten by publisher corrections.
+
+Storage adds `feed_fetch_state`, `feed_fetch_runs`, and `article_discoveries`.
+Run diagnostics retain seven days; articles retain 48 hours except pending work.
+Summary versions and AI usage retain their existing history. Only one backend
+process may own collection and summary work. Shutdown drains in-flight writes
+and summaries and leaves undispatched requests pending for restart.
+
+`COLLECTION_CONCURRENCY=8` controls fetch slots independently of AI workers.
+`COLLECTION_MODE=resilient` is the default. For rollback, stop the backend, set
+`COLLECTION_MODE=legacy`, and restart; this restores the earlier 30-minute
+collection/summary coordination and its freshness limitations. Keep the additive
+schema/data. Do not run both modes against the same database. Before applying
+startup migrations to important data, take a database backup and verify that
+it can be restored to separate storage.
+
+Run these commands from `backend/`:
+
+```sh
+# Live source and representative extraction checks; no article/AI writes.
+.venv/bin/python -m app.ingest.manage verify --extract-sample --output ../.run/feed-check.json
+
+# Read-only health report for the configured database (loads backend/.env).
+.venv/bin/python -m app.ingest.manage health
+
+# A separate SQLite observation database, all categories, and no AI calls.
+.venv/bin/python -m app.ingest.manage observe --database ../.run/observation.db --seconds 180 --output ../.run/observation.json
+
+# Optionally resume that isolated observation for another bounded run.
+.venv/bin/python -m app.ingest.manage observe --database ../.run/observation.db --resume --seconds 180 --output ../.run/observation.json
+```
+
+Observation refuses the default application database and existing files unless
+`--resume` is supplied. Use only a separate observation database with `--resume`.
+The process must stay running for the requested duration; it closes workers and
+connections on exit. It does not host the website or make the service available
+while the machine is asleep. Reports distinguish fetch-to-commit durations from
+unknown publisher availability and unmeasured browser visibility. The
+five-minute source-to-feed target remains unverified by a short successful
+observation. The seven-day observation and formal geographic coverage review
+were removed from this release's required scope at the user's request. Operating
+diagnostics remain available; the broader [product roadmap](docs/plan_mvp.md)
+still defines the worldwide coverage and freshness goals.
 
 ## AI configuration and usage safeguards
 

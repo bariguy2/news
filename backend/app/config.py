@@ -12,3 +12,8 @@ RECENCY_WINDOW_HOURS = 48
 PIPELINE_CONCURRENCY = max(1, min(8, int(os.environ.get("PIPELINE_CONCURRENCY", "3"))))
 AUTO_SUMMARY_LIMIT = max(0, int(os.environ.get("AUTO_SUMMARY_LIMIT", "0")))
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
+COLLECTION_MODE = os.environ.get('COLLECTION_MODE', 'resilient')
+if COLLECTION_MODE not in ('resilient', 'legacy'):
+    raise ValueError('COLLECTION_MODE must be resilient or legacy')
+COLLECTION_CONCURRENCY = max(1, min(16, int(os.environ.get('COLLECTION_CONCURRENCY', '8'))))
+COLLECTION_TICK_SECONDS = 10

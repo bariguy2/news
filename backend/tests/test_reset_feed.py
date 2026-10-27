@@ -38,7 +38,7 @@ class ResetFeedTests(unittest.TestCase):
             self.assertEqual(
                 (0, "[]", "{}", "{}"), tuple(conn.execute("SELECT onboarded, selected_categories, focused_interests, summary_style FROM preferences").fetchone())
             )
-            self.assertEqual(8, conn.execute("SELECT COUNT(*) FROM feeds").fetchone()[0])
+            self.assertEqual(len(db.STARTER_FEEDS), conn.execute("SELECT COUNT(*) FROM feeds").fetchone()[0])
         self.assertEqual(0, reset_feed.reset_database())
 
     def test_preference_failure_rolls_back_article_deletion(self):

@@ -11,6 +11,8 @@ class AdminRouteTests(unittest.TestCase):
         scheduler = MagicMock()
         with (
             patch("app.main.init_db"),
+            patch("app.main.COLLECTION_MODE", "legacy"),
+            patch("app.main.stop_summary_dispatch"),
             patch("app.main.create_scheduler", return_value=scheduler),
             patch("app.routes.admin.run_pipeline") as run_pipeline_mock,
             TestClient(app) as client,

@@ -18,6 +18,16 @@ def reset_database() -> int | None:
         if not db.DATABASE_URL:
             conn.execute("BEGIN IMMEDIATE")
         deleted = conn.execute("DELETE FROM articles").rowcount
+        # A legacy database may be reset before collection migrations run.
+        if db.DATABASE_URL:
+            has_state = conn.execute("SELECT to_regclass('feed_fetch_state') AS name").fetchone()['name'] is not None
+        else:
+            has_state = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'feed_fetch_state'").fetchone() is not None
+        if has_state:
+            conn.execute('''UPDATE feed_fetch_state SET etag = NULL, last_modified = NULL,
+                effective_url = NULL, next_fetch_at = '1970-01-01T00:00:00+00:00',
+                last_attempt_at = NULL, last_success_at = NULL, failure_count = 0,
+                error_code = NULL, http_status = NULL, cooldown_until = NULL''')
         # Resets can run before startup migrates a legacy database.
         preference = conn.execute("SELECT * FROM preferences WHERE id = 1").fetchone()
         preference_columns = set(dict(preference)) if preference is not None else set()

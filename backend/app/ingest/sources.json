@@ -1,0 +1,294 @@
+[
+  {
+    "key": "bbc-world",
+    "publisher": "bbc",
+    "name": "BBC World News",
+    "url": "http://feeds.bbci.co.uk/news/world/rss.xml",
+    "category": "World",
+    "regions": [
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "npr-news",
+    "publisher": "npr",
+    "name": "NPR News",
+    "url": "https://feeds.npr.org/1001/rss.xml",
+    "category": "World",
+    "regions": [
+      "North America",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "techcrunch",
+    "publisher": "techcrunch",
+    "name": "TechCrunch",
+    "url": "https://techcrunch.com/feed/",
+    "category": "Tech",
+    "regions": [
+      "North America",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "ars-technica",
+    "publisher": "ars-technica",
+    "name": "Ars Technica",
+    "url": "https://feeds.arstechnica.com/arstechnica/index",
+    "category": "Tech",
+    "regions": [
+      "North America"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "the-verge",
+    "publisher": "the-verge",
+    "name": "The Verge",
+    "url": "https://www.theverge.com/rss/index.xml",
+    "category": "Tech",
+    "regions": [
+      "North America"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "espn",
+    "publisher": "espn",
+    "name": "ESPN Top Headlines",
+    "url": "https://www.espn.com/espn/rss/news",
+    "category": "Sports",
+    "regions": [
+      "North America"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "cnbc-business",
+    "publisher": "cnbc",
+    "name": "CNBC Business",
+    "url": "https://www.cnbc.com/id/10001147/device/rss/rss.html",
+    "category": "Business",
+    "regions": [
+      "North America",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "nasa",
+    "publisher": "nasa",
+    "name": "NASA Breaking News",
+    "url": "https://www.nasa.gov/news-release/feed/",
+    "category": "Science",
+    "regions": [
+      "North America",
+      "Space"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "notes": "Live feed and one article extraction passed. Coverage and long-term freshness are not guaranteed."
+  },
+  {
+    "key": "bbc-business",
+    "publisher": "bbc",
+    "name": "BBC Business",
+    "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+    "category": "Business",
+    "regions": [
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.bbc.com/news/10628494",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations."
+  },
+  {
+    "key": "bbc-sport",
+    "publisher": "bbc",
+    "name": "BBC Sport",
+    "url": "https://feeds.bbci.co.uk/sport/rss.xml",
+    "category": "Sports",
+    "regions": [
+      "Europe",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.bbc.com/news/10628494",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations."
+  },
+  {
+    "key": "bbc-science",
+    "publisher": "bbc",
+    "name": "BBC Science & Environment",
+    "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+    "category": "Science",
+    "regions": [
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.bbc.com/news/10628494",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations."
+  },
+  {
+    "key": "guardian-world",
+    "publisher": "guardian",
+    "name": "The Guardian World",
+    "url": "https://www.theguardian.com/world/rss",
+    "category": "World",
+    "regions": [
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.theguardian.com/help/feeds",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations. Publisher RSS guidance describes personal, non-commercial use; reassess before public/commercial deployment."
+  },
+  {
+    "key": "guardian-business",
+    "publisher": "guardian",
+    "name": "The Guardian Business",
+    "url": "https://www.theguardian.com/business/rss",
+    "category": "Business",
+    "regions": [
+      "Europe",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.theguardian.com/help/feeds",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations. Publisher RSS guidance describes personal, non-commercial use; reassess before public/commercial deployment."
+  },
+  {
+    "key": "guardian-sport",
+    "publisher": "guardian",
+    "name": "The Guardian Sport",
+    "url": "https://www.theguardian.com/sport/rss",
+    "category": "Sports",
+    "regions": [
+      "Europe",
+      "Oceania",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.theguardian.com/help/feeds",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations. Publisher RSS guidance describes personal, non-commercial use; reassess before public/commercial deployment."
+  },
+  {
+    "key": "guardian-science",
+    "publisher": "guardian",
+    "name": "The Guardian Science",
+    "url": "https://www.theguardian.com/science/rss",
+    "category": "Science",
+    "regions": [
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.theguardian.com/help/feeds",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations. Publisher RSS guidance describes personal, non-commercial use; reassess before public/commercial deployment."
+  },
+  {
+    "key": "sciencedaily",
+    "publisher": "sciencedaily",
+    "name": "ScienceDaily",
+    "url": "https://www.sciencedaily.com/rss/all.xml",
+    "category": "Science",
+    "regions": [
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.sciencedaily.com/newsfeeds.htm",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations. Research-news/press-release coverage. Attribute and link; do not redistribute full article text."
+  },
+  {
+    "key": "aljazeera",
+    "publisher": "aljazeera",
+    "name": "Al Jazeera English",
+    "url": "https://www.aljazeera.com/xml/rss/all.xml",
+    "category": "World",
+    "regions": [
+      "Middle East",
+      "Africa",
+      "Asia",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://www.aljazeera.com/xml/rss/all.xml",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations."
+  },
+  {
+    "key": "dw-world",
+    "publisher": "dw",
+    "name": "DW World",
+    "url": "https://rss.dw.com/rdf/rss-en-world",
+    "category": "World",
+    "regions": [
+      "Europe",
+      "Worldwide"
+    ],
+    "language": "en",
+    "poll_seconds": 120,
+    "enabled": true,
+    "reviewed_at": "2026-10-26",
+    "reference": "https://rss.dw.com/rdf/rss-en-world",
+    "notes": "Live feed and one article extraction passed. Catalog regions are coverage intentions, not measured article locations."
+  }
+]
