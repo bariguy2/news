@@ -4,6 +4,7 @@ import { getArticle, markArticleRead } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import SummaryContent from '../components/SummaryContent.jsx'
 import TypingPreview from '../components/TypingPreview.jsx'
+import ArticleTags from '../components/ArticleTags.jsx'
 
 function SummarySections({ facts, impact }) {
   return <>
@@ -118,6 +119,7 @@ function Detail() {
               <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
             </div>
           </div>
+          <ArticleTags tags={article.subcategory_tags} />
           <h1>{article.title}</h1>
           {readError && <div role="alert"><p>{readError}</p>
             <button type="button" className="secondary-button" disabled={savingRead} onClick={retryRead}>Retry saving read status</button>

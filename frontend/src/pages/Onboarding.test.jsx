@@ -28,7 +28,7 @@ it('shows only selected categories in step two and saves nothing before completi
   expect(screen.queryByRole('heading', { name: 'Science' })).not.toBeInTheDocument()
   expect(screen.queryByRole('checkbox', { name: 'Toronto Raptors' })).not.toBeInTheDocument()
   expect(updatePreferences).not.toHaveBeenCalled()
-  expect(screen.getByText(/Your interests help prioritize recent stories/)).toBeVisible()
+  expect(screen.getByText(/Your selected topics and teams narrow your briefing/)).toBeVisible()
 })
 
 it('preserves selections going back and drops interests when a category is removed', async () => {

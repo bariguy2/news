@@ -42,7 +42,7 @@ with db.get_conn() as conn:
                 "Tech",
                 "2026-07-06T10:00:00+00:00",
                 "2026-07-06T10:00:00+00:00",
-                "Private excerpt",
+                "An artificial intelligence report for browser verification.",
                 "Private full text",
                 1,
                 "The verified facts are visible in the browser.",
@@ -76,7 +76,7 @@ with db.get_conn() as conn:
             3, feed_id, "https://example.com/pending-story",
             "Technology story awaiting a summary", "Pending Source", "Tech",
             "2026-07-07T10:00:00+00:00", "2026-07-07T10:00:00+00:00",
-            "Private pending excerpt",
+            "Artificial intelligence research awaiting a summary.",
         ),
     )
     conn.execute(
@@ -87,10 +87,30 @@ with db.get_conn() as conn:
         ) VALUES (4, ?, 'https://example.com/choose-story',
             'Technology story you can choose', 'Choice Source', 'Tech',
             '2026-07-08T10:00:00+00:00', '2026-07-08T10:00:00+00:00',
-            'Private choice excerpt', 'unrequested')
+            'Private choice excerpt about artificial intelligence', 'unrequested')
         """,
         (feed_id,),
     )
+    # The real API must apply saved details to unsummarized source text across
+    # every category, rather than depending on model output or browser filtering.
+    for offset, (category, title, excerpt) in enumerate((
+        ('Business', 'Selected banking update', 'Central banks announce new lending rules.'),
+        ('Business', 'Unrelated movie update', 'A film studio announces a sequel.'),
+        ('Sports', 'Selected Raptors update', 'Raptors beat the Celtics in overtime.'),
+        ('Sports', 'Unrelated Lakers update', 'Lakers win their NBA game.'),
+        ('Sports', 'Unrelated tennis update', 'Wimbledon opens this week.'),
+        ('Tech', 'Selected security update', 'Ransomware targets company computers.'),
+        ('Tech', 'Unrelated gaming update', 'Nintendo announces a new game.'),
+        ('World', 'Selected Asia update', 'Japan announces an election.'),
+        ('World', 'Unrelated Europe update', 'France announces an election.'),
+        ('Science', 'Selected physics update', 'CERN reports a quantum experiment.'),
+        ('Science', 'Unrelated medicine update', 'A cancer therapy enters clinical trials.'),
+    )):
+        article_id = 101 + offset
+        conn.execute('''INSERT INTO articles
+            (id, feed_id, url, title, source, category, published_at, fetched_at, raw_excerpt, summary_status)
+            VALUES (?, ?, ?, ?, 'Interest Source', ?, '2026-07-01', '2026-07-01', ?, 'unrequested')''',
+            (article_id, feed_id, f'https://example.com/interest-{article_id}', title, category, excerpt))
 
 from app.main import app  # noqa: E402
 from app.routes import preferences as preferences_routes  # noqa: E402

@@ -77,6 +77,33 @@ describe('feed polling', () => {
     expect(getArticles).toHaveBeenCalledTimes(3)
   })
 
+  it('explains an empty feed restricted by saved detailed interests and keeps polling', async () => {
+    getPreferences.mockResolvedValue({ onboarded: true, selected_categories: ['Sports'],
+      focused_interests: { Sports: { topics: ['Basketball'], teams: { Basketball: ['Toronto Raptors'] } } } })
+    getArticles.mockReset().mockResolvedValue([])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'No stories match your interests yet' })).toBeVisible()
+    expect(screen.getByText(/New matching stories will appear here/)).toBeVisible()
+    await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
+    expect(getArticles).toHaveBeenCalledTimes(2)
+  })
+
+  it('renders topic and team tags on both untouched and completed cards', async () => {
+    const tags = [{ kind: 'topic', label: 'Basketball', parent: null },
+      { kind: 'team', label: 'Toronto Raptors', parent: 'Basketball' }]
+    getArticles.mockReset().mockResolvedValue(['unrequested', 'done'].map((status, index) => ({
+      id: index + 1, title: `Raptors story ${index}`, source: 'Sports Source', category: 'Sports',
+      published_at: null, url: `https://example.com/${index}`, summary_status: status, subcategory_tags: tags,
+    })))
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getAllByText('Toronto Raptors')).toHaveLength(2)
+    expect(screen.getAllByText('Basketball')).toHaveLength(2)
+    expect(screen.getAllByRole('list', { name: 'Article topics and teams' })).toHaveLength(2)
+    expect(screen.getByRole('link', { name: 'Open summary: Raptors story 1' })).toHaveAttribute('href', '/article/2')
+  })
+
   it('shows a pending headline, then opens its summary once a poll reports done', async () => {
     const pending = {
       id: 10,

@@ -1,19 +1,31 @@
 """Article and category API routes."""
 
 from typing import Literal
-import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.db import get_conn
+from app.interests import (
+    build_interest_filters,
+    matches_interests,
+    read_interests,
+    source_text,
+    subcategory_tags,
+)
 from app.scheduler import run_requested_summaries
 from app.summary_progress import get_article_progress
 from app.ranking import rank_articles
 
 
 router = APIRouter(prefix="/api", tags=["articles"])
+
+
+class ArticleTag(BaseModel):
+    kind: Literal['topic', 'team']
+    label: str
+    parent: str | None = None
 
 
 class ArticleListItem(BaseModel):
@@ -25,6 +37,7 @@ class ArticleListItem(BaseModel):
     url: str
     summary_status: Literal["unrequested", "pending", "done", "failed"]
     read_at: str | None
+    subcategory_tags: list[ArticleTag] = Field(default_factory=list)
 
 
 class ReadStatus(BaseModel):
@@ -63,6 +76,7 @@ class ArticleDetail(BaseModel):
     summary_impact: str
     read_at: str | None
     summary_version_id: str | None
+    subcategory_tags: list[ArticleTag] = Field(default_factory=list)
 
 
 @router.get("/articles", response_model=list[ArticleListItem])
@@ -95,10 +109,15 @@ def list_articles(
     order = "published_at DESC NULLS LAST, id DESC"
     if sort == 'legacy':
         order = "CASE WHEN summary_status = 'done' THEN 0 ELSE 1 END, " + order
-    if sort != 'briefing':
-        parameters.append(limit)
 
     with get_conn() as conn:
+        preferences = conn.execute("SELECT focused_interests FROM preferences WHERE id = 1").fetchone()
+        filters = build_interest_filters(preferences["focused_interests"]) if preferences else {}
+        interests = read_interests(preferences["focused_interests"]) if preferences else {}
+        # Both strict matching and briefing ranking must precede the public limit.
+        limit_in_sql = not filters and sort != 'briefing'
+        if limit_in_sql:
+            parameters.append(limit)
         rows = conn.execute(
             f"""
             SELECT id, title, source, category, published_at, url, summary_status, read_at,
@@ -106,28 +125,32 @@ def list_articles(
             FROM articles
             WHERE {' AND '.join(where)}
             ORDER BY {order}
-            {'LIMIT ?' if sort != 'briefing' else ''}
+            {'LIMIT ?' if limit_in_sql else ''}
             """,
             parameters,
         ).fetchall()
 
-        result = [dict(row) for row in rows]
+        membership = {}
+        for discovery in conn.execute('SELECT DISTINCT article_id, category FROM article_discoveries').fetchall():
+            membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
+        result = []
+        for row in rows:
+            article = dict(row)
+            member_categories = membership.get(article['id'], set()) | {article['category']}
+            eligible_categories = member_categories & set(categories) if categories else member_categories
+            text = source_text(article)
+            matching_categories = {category for category in eligible_categories
+                                   if matches_interests({'category': category}, filters, text=text)}
+            if not matching_categories:
+                continue
+            article['categories'] = matching_categories
+            article['subcategory_tags'] = subcategory_tags(article, interests, text=text)
+            result.append(article)
+            if sort != 'briefing' and len(result) == limit:
+                break
         if sort == 'briefing':
-            preference = conn.execute('SELECT focused_interests FROM preferences WHERE id = 1').fetchone()
-            try:
-                interests = json.loads(preference['focused_interests']) if preference else {}
-                if not isinstance(interests, dict):
-                    interests = {}
-            except (ValueError, TypeError):
-                interests = {}
-            membership = {}
-            for discovery in conn.execute('SELECT DISTINCT article_id, category FROM article_discoveries').fetchall():
-                membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
-            for article in result:
-                member_categories = membership.get(article['id'], set()) | {article['category']}
-                article['categories'] = member_categories & set(categories) if categories else member_categories
             result = rank_articles(result, interests, limit)
-    # Internal ranking inputs must never escape even when this function is reused.
+    # Internal ranking and matching inputs must never escape public responses.
     fields = ArticleListItem.model_fields
     return [{key: row[key] for key in fields} for row in result]
 
@@ -181,16 +204,21 @@ def get_article(article_id: int) -> dict[str, object]:
         row = conn.execute(
             """
             SELECT id, title, source, category, published_at, url,
-                   summary_facts, summary_impact, read_at, summary_version_id
+                   summary_facts, summary_impact, read_at, summary_version_id, raw_excerpt
             FROM articles
             WHERE id = ? AND summary_status = 'done'
             """,
             (article_id,),
         ).fetchone()
+        preferences = conn.execute("SELECT focused_interests FROM preferences WHERE id = 1").fetchone()
 
     if row is None:
         raise HTTPException(status_code=404, detail="Article not found")
-    return dict(row)
+    article = dict(row)
+    interests = read_interests(preferences["focused_interests"]) if preferences else {}
+    article["subcategory_tags"] = subcategory_tags(row, interests)
+    del article["raw_excerpt"]
+    return article
 
 
 @router.get("/categories", response_model=list[str])

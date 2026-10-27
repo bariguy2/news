@@ -12,6 +12,14 @@ async function expectReadingPosition(card, savedOffset) {
   }, savedOffset)).toBeLessThan(4)
 }
 
+const interestCases = [
+  { category: 'Business', topic: 'Finance & banking', title: 'Selected banking update', excluded: ['Unrelated movie update'] },
+  { category: 'Sports', topic: 'Basketball', teams: { Basketball: ['Toronto Raptors'] }, title: 'Selected Raptors update', excluded: ['Unrelated Lakers update', 'Unrelated tennis update'] },
+  { category: 'Tech', topic: 'Cybersecurity', title: 'Selected security update', excluded: ['Unrelated gaming update', 'Browser-tested technology story'] },
+  { category: 'World', topic: 'Asia', title: 'Selected Asia update', excluded: ['Unrelated Europe update', 'Filtered world story'] },
+  { category: 'Science', topic: 'Physics', title: 'Selected physics update', excluded: ['Unrelated medicine update'] },
+]
+
 
 test('onboarding leads to a filtered feed, detail, and source link', async ({ page, context }) => {
   test.setTimeout(45_000)
@@ -101,6 +109,11 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await expect(page.getByRole('link', { name: /Open summary: Technology story awaiting a summary/ })).toHaveCount(0)
   await page.screenshot({ path: 'test-results/news-feed-pending.png', fullPage: true })
   await expect(page.getByText('Filtered world story')).not.toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Selected Raptors update' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Unrelated Lakers update' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Unrelated tennis update' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Unrelated movie update' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Unrelated gaming update' })).toHaveCount(0)
 
   const readyCard = page.getByRole('link', { name: 'Open summary: Browser-tested technology story' })
   const readyProgress = readyCard.getByRole('progressbar')
@@ -329,6 +342,43 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await page.reload()
   await expect(page.getByText('Requested facts are ready.')).toBeVisible()
 })
+
+for (const selection of interestCases) {
+  test(`saved ${selection.category} details restrict the real feed after reload`, async ({ page }) => {
+    const focused = { [selection.category]: { topics: [selection.topic], teams: selection.teams ?? {} } }
+    const saved = await page.request.post(`${backendURL}/api/preferences`, {
+      data: { selected_categories: [selection.category], focused_interests: focused },
+    })
+    expect(saved.ok()).toBe(true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/feed')
+    await expect(page.locator('.story-list h2')).toHaveText([selection.title])
+    for (const title of selection.excluded) await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
+    const rows = await (await page.request.get(`${backendURL}/api/articles?category=${selection.category}`)).json()
+    expect(rows.map((row) => row.title)).toEqual([selection.title])
+    expect(rows[0]).not.toHaveProperty('raw_excerpt')
+    expect(rows[0].subcategory_tags).toContainEqual({ kind: 'topic', label: selection.topic, parent: null })
+    await expect(page.getByRole('list', { name: 'Article topics and teams' }).getByText(selection.topic, { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.locator('.story-list h2')).toHaveText([selection.title])
+    expect((await (await page.request.get(`${backendURL}/api/preferences`)).json()).focused_interests).toEqual(focused)
+    if (selection.category === 'Sports') {
+      const teamBadge = page.locator('.article-tag-team').filter({ hasText: 'Toronto Raptors' })
+      await expect(teamBadge).toBeVisible()
+      const logo = teamBadge.locator('img')
+      await expect(logo).toHaveAttribute('src', '/team-logos/toronto-raptors.png')
+      await expect.poll(() => logo.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
+      await page.screenshot({ path: 'test-results/news-focused-sports-mobile.png', fullPage: true })
+    }
+    // Clearing details restores the broad category without deleting any articles.
+    const cleared = await page.request.post(`${backendURL}/api/preferences`, {
+      data: { selected_categories: [selection.category] },
+    })
+    expect(cleared.ok()).toBe(true)
+    await page.reload()
+    for (const title of selection.excluded) await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+  })
+}
 
 test('live card height changes keep the reading headline steady on mobile', async ({ page }) => {
   let complete = false

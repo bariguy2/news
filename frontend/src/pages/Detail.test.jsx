@@ -63,6 +63,18 @@ describe('reading article summaries', () => {
     expect(screen.getByRole('link', { name: /Read full article/ })).toHaveAttribute('href', article.url)
   })
 
+  it('shows the article subcategories next to its existing main category', async () => {
+    getArticle.mockResolvedValue({ ...article, category: 'Sports', read_at: '2026-10-27T12:00:00Z', subcategory_tags: [
+      { kind: 'topic', label: 'Basketball', parent: null },
+      { kind: 'team', label: 'Toronto Raptors', parent: 'Basketball' },
+    ] })
+    renderDetail()
+    expect(await screen.findByText('Toronto Raptors')).toBeVisible()
+    expect(screen.getByText('Basketball')).toBeVisible()
+    expect(screen.getByText('Sports')).toBeVisible()
+    expect(screen.getByRole('list', { name: 'Article topics and teams' })).toBeVisible()
+  })
+
   it('types an unread summary once, continues after saving read status, and skips typing on return', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false,

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getArticles, getPreferences, requestSummary } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import ArticleProgress from '../components/ArticleProgress.jsx'
+import ArticleTags from '../components/ArticleTags.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
 
 
@@ -20,6 +21,7 @@ function StoryCardContent({ article }) {
         <span aria-hidden="true">·</span>
         <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
       </div>
+      <ArticleTags tags={article.subcategory_tags} />
       <h2>{article.title}</h2>
     </>
   )
@@ -33,6 +35,7 @@ function Feed({ savedView }) {
   const [search, setSearch] = useState(view.current.search)
   const [query, setQuery] = useState(() => view.current.search.trim())
   const [categories, setCategories] = useState([])
+  const [hasDetailedInterests, setHasDetailedInterests] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -187,6 +190,7 @@ function Feed({ savedView }) {
         const preferences = await getPreferences()
         if (!active) return
         setCategories(preferences.selected_categories)
+        setHasDetailedInterests(Object.values(preferences.focused_interests ?? {}).some((interest) => interest.topics?.length > 0))
         refreshArticles.current = () => {
           if (pollTimer !== null) window.clearTimeout(pollTimer)
           loadArticles(preferences.selected_categories, false)
@@ -260,8 +264,9 @@ function Feed({ savedView }) {
 
       {!loading && !error && articles.length === 0 && (
         <section className="empty-state">
-          <h2>{query ? 'No matching stories' : 'No stories yet'}</h2>
+          <h2>{query ? 'No matching stories' : hasDetailedInterests ? 'No stories match your interests yet' : 'No stories yet'}</h2>
           <p>{query ? 'Try another keyword or clear your search.'
+            : hasDetailedInterests ? 'Your selected topics or teams may not appear in the current feeds. New matching stories will appear here.'
             : 'The local pipeline may still be fetching headlines. Check back after the first refresh finishes.'}</p>
         </section>
       )}

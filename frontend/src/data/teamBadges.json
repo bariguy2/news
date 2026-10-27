@@ -1,0 +1,185 @@
+{
+  "Boston Celtics": {
+    "color": "#008348",
+    "logo": "/team-logos/boston-celtics.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nba/500/bos.png",
+    "sha256": "0d0d6b85971b1d18428ba1161772b8c2f7e3ee103846ec4b4763bf0cc849ece0"
+  },
+  "Boston Red Sox": {
+    "color": "#0D2B56",
+    "logo": "/team-logos/boston-red-sox.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/mlb/500/bos.png",
+    "sha256": "471966c3b3f4ab7b567b9cd29e7eefc138963182e98b31c01c922335ad265597"
+  },
+  "Buffalo Bills": {
+    "color": "#00338D",
+    "logo": "/team-logos/buffalo-bills.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nfl/500/buf.png",
+    "sha256": "79b71e2f536ee29f9d23834e89828883af2d95bf6968cbd07a505444229cdd20"
+  },
+  "Dallas Cowboys": {
+    "color": "#002A5C",
+    "logo": "/team-logos/dallas-cowboys.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nfl/500/dal.png",
+    "sha256": "f4ea9a2ec7d7d500f08db94c8c6f1b23f75361ffe39c4d4b480a684a511ce61e"
+  },
+  "Edmonton Oilers": {
+    "color": "#00205B",
+    "logo": "/team-logos/edmonton-oilers.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nhl/500/edm.png",
+    "sha256": "f8e95d487f02c85aeb65a200f226b795e7a8de95604df49664962ad473d57666"
+  },
+  "FC Barcelona": {
+    "color": "#990000",
+    "logo": "/team-logos/fc-barcelona.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/soccer/500/83.png",
+    "sha256": "9987e9acd8f542f74402f5a62ac2bcbb350c5ed2bf38831779d56a375ae76eb9"
+  },
+  "Ferrari": {
+    "color": "#DC0000",
+    "logo": "/team-logos/ferrari.webp",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/racing/f1/teams?limit=100",
+    "logoSource": "https://media.formula1.com/image/upload/c_fit%2Ch_64/q_auto/v1740000001/common/f1/2025/ferrari/2025ferrarilogolight.webp",
+    "sha256": "093553ed228a3ca90165647a304bd478c185d2e8c60bfd22266360cb487d8210",
+    "logoBackground": "#15151e",
+    "logoSourcePage": "https://www.formula1.com/en/teams/ferrari"
+  },
+  "Golden State Warriors": {
+    "color": "#FDB927",
+    "logo": "/team-logos/golden-state-warriors.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nba/500/gs.png",
+    "sha256": "b623681ece167224ad4f51aef1ffa5a6f9e072af1cf1d6a6c158fd796e8d33ab"
+  },
+  "Kansas City Chiefs": {
+    "color": "#E31837",
+    "logo": "/team-logos/kansas-city-chiefs.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nfl/500/kc.png",
+    "sha256": "3d77958dc6373768919bb2681cbe1b143f56c07a1f013460def665a5026a7f3d"
+  },
+  "Liverpool": {
+    "color": "#D11317",
+    "logo": "/team-logos/liverpool.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/soccer/500/364.png",
+    "sha256": "9f2c56faf3631eb32fb5cccd84d31827ba38fcd9dd3280f597b221711a8797de"
+  },
+  "Los Angeles Dodgers": {
+    "color": "#005A9C",
+    "logo": "/team-logos/los-angeles-dodgers.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/mlb/500/lad.png",
+    "sha256": "aab854c59098d4f465c1c6f31b580f2a38d2ed4f5c0c03df2da76f62f5378dc4"
+  },
+  "Los Angeles Lakers": {
+    "color": "#552583",
+    "logo": "/team-logos/los-angeles-lakers.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nba/500/lal.png",
+    "sha256": "82fda3df51058c5aad8a52123868f43959017be0c39c886e9aefbb77e6c69c89"
+  },
+  "Manchester United": {
+    "color": "#DA020E",
+    "logo": "/team-logos/manchester-united.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/soccer/500/360.png",
+    "sha256": "03486cf5cf90d580d6132ab115cc747be7b2e3519fd6e08be56675cf5897f0b7"
+  },
+  "McLaren": {
+    "color": "#FF8700",
+    "logo": "/team-logos/mclaren.webp",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/racing/f1/teams?limit=100",
+    "logoSource": "https://media.formula1.com/image/upload/c_fit%2Ch_64/q_auto/v1740000001/common/f1/2025/mclaren/2025mclarenlogowhite.webp",
+    "sha256": "189fd4210bc48b74769d2610224897bcca88558f3e6caf732aa2f3492af61597",
+    "logoBackground": "#15151e",
+    "logoSourcePage": "https://www.formula1.com/en/teams/mclaren"
+  },
+  "Mercedes": {
+    "color": "#00D2BE",
+    "logo": "/team-logos/mercedes.webp",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/racing/f1/teams?limit=100",
+    "logoSource": "https://media.formula1.com/image/upload/c_fit%2Ch_64/q_auto/v1740000001/common/f1/2025/mercedes/2025mercedeslogowhite.webp",
+    "sha256": "eeb0d914f79de3f5d78b1e736dca85e4cc551b821d7e3d8713390894de45721e",
+    "logoBackground": "#15151e",
+    "logoSourcePage": "https://www.formula1.com/en/teams/mercedes"
+  },
+  "Montreal Canadiens": {
+    "color": "#C41230",
+    "logo": "/team-logos/montreal-canadiens.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nhl/500/mtl.png",
+    "sha256": "2ab02cb9e6c668e8b981f2b23174be1eb94554b8c3a86dfc5df4f6fb377a8560"
+  },
+  "New York Yankees": {
+    "color": "#132448",
+    "logo": "/team-logos/new-york-yankees.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/mlb/500/nyy.png",
+    "sha256": "d98856c36bc8d3b0fb0bab5fabd79d2ae057619164365845cbc817b04ae74a26"
+  },
+  "Real Madrid": {
+    "color": "#FFFFFF",
+    "logo": "/team-logos/real-madrid.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/soccer/500/86.png",
+    "sha256": "acdcaaf2c60c3cc65a270dac1bd59f3a2b52911b8c45510d4e7f86d47ed714ba"
+  },
+  "Red Bull Racing": {
+    "color": "#00327D",
+    "logo": "/team-logos/red-bull-racing.webp",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/racing/f1/teams?limit=100",
+    "logoSource": "https://media.formula1.com/image/upload/c_fit%2Ch_64/q_auto/v1740000001/common/f1/2025/redbullracing/2025redbullracinglogowhite.webp",
+    "sha256": "25428ecde8c46786df95fc716014868038dffefee65c1d50b6ee178cee00e0c0",
+    "logoBackground": "#15151e",
+    "logoSourcePage": "https://www.formula1.com/en/teams/red-bull-racing"
+  },
+  "San Francisco 49ers": {
+    "color": "#AA0000",
+    "logo": "/team-logos/san-francisco-49ers.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nfl/500/sf.png",
+    "sha256": "82ae812f6c15718ce5abdd402863e8b4553fa9971e4baa5d45ff585c52948a45"
+  },
+  "Toronto Blue Jays": {
+    "color": "#134A8E",
+    "logo": "/team-logos/toronto-blue-jays.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/mlb/500/tor.png",
+    "sha256": "af6d5454549834ea4b8cd6687618a76f936209ecf39eabdb17deaf76d21dd989"
+  },
+  "Toronto FC": {
+    "color": "#AA182C",
+    "logo": "/team-logos/toronto-fc.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/soccer/500/7318.png",
+    "sha256": "46795e794ba0426fa0f8289d84049b06cb070ae3db5e42e1dd16cf36f1976683"
+  },
+  "Toronto Maple Leafs": {
+    "color": "#003E7E",
+    "logo": "/team-logos/toronto-maple-leafs.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nhl/500/tor.png",
+    "sha256": "2c7646270d2e07f5ea16b277d9ebf916ee8ee0718f3049d123402e38f930e9ba"
+  },
+  "Toronto Raptors": {
+    "color": "#D91244",
+    "logo": "/team-logos/toronto-raptors.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nba/500/tor.png",
+    "sha256": "9b466dfc1c47b22d6692569ea7f6cb1075a5bb3a35296b5053d6562842850b13"
+  },
+  "Vancouver Canucks": {
+    "color": "#003E7E",
+    "logo": "/team-logos/vancouver-canucks.png",
+    "source": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams?limit=100",
+    "logoSource": "https://a.espncdn.com/i/teamlogos/nhl/500/van.png",
+    "sha256": "306e860f33a92794782c0a365006627d12a73b750e1350afb24592a60b36506c"
+  }
+}

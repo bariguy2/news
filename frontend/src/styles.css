@@ -375,6 +375,50 @@ h1 {
   font-weight: 700;
 }
 
+.article-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.article-tag {
+  --tag-accent: var(--forest);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--tag-accent) 35%, var(--line));
+  border-radius: 999px;
+  color: var(--ink);
+  background: #eef1eb;
+  background: color-mix(in srgb, var(--tag-accent) 10%, var(--paper));
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.article-tag-label { min-width: 0; overflow-wrap: anywhere; }
+.article-tag-team { padding: 0.2rem 0.6rem 0.2rem 0.25rem; }
+.team-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 50%;
+}
+.team-mark img { display: block; width: 20px; height: 20px; object-fit: contain; }
+.team-mark-fallback { color: var(--ink); font-size: 0.6rem; line-height: 1; }
+
 .feed-search {
   margin-bottom: 2rem;
 }
