@@ -383,6 +383,18 @@ Earlier timestamps are preserved: previous source opens and summary opens were
 not recorded separately, so existing completed-article marks cannot be reliably
 reclassified. Incomplete cards never display the Summary read badge.
 
+Original-source links now record a separate **Original opened** badge, on both
+feed cards and summary details. Normal, keyboard, Ctrl/Cmd-click and middle-click
+opens save the first `original_opened_at` timestamp without changing `read_at`
+or requesting a summary. The badge means the external source was opened, not
+that its reading was completed. Saving happens without delaying the new tab;
+if it fails, the source stays usable and a separate save retry is offered.
+`POST /api/articles/{id}/original-opened` is idempotent and works for every
+summary state. List/detail responses include nullable `original_opened_at`;
+startup adds it to existing SQLite and PostgreSQL databases without resets.
+This shares the same single-user persistence and retention as summary reads.
+Earlier original opens were not captured separately and cannot be backfilled.
+
 Opening an unread summary plays the onboarding-style typing effect in both
 Facts and Analysis at the same time. Each section has its own duration.
 The saved read timestamp prevents replay

@@ -119,7 +119,7 @@ class ApiTests(unittest.TestCase):
         articles = response.json()
         self.assertEqual([business_id, tech_id, world_id, unrequested_id, failed_id, pending_id], [item["id"] for item in articles])
         self.assertEqual(
-            {"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at", "subcategory_tags"},
+            {"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at", "original_opened_at", "subcategory_tags"},
             set(articles[0]),
         )
         self.assertEqual(["done", "done", "done", "unrequested", "failed", "pending"], [item["summary_status"] for item in articles])
@@ -164,7 +164,7 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/api/articles", params={"q": "quantum", "category": "Tech"})
         self.assertEqual(5, len(response.json()))
         for row in response.json():
-            self.assertEqual({"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at", "subcategory_tags"}, set(row))
+            self.assertEqual({"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at", "original_opened_at", "subcategory_tags"}, set(row))
         self.assertEqual([], self.client.get("/api/articles", params={"q": "Private extracted"}).json())
         self.assertEqual([], self.client.get("/api/articles", params={"q": "' OR 1=1 --"}).json())
         self.assertEqual(7, len(self.client.get("/api/articles", params={"q": "  "}).json()))
@@ -199,6 +199,7 @@ class ApiTests(unittest.TestCase):
                 "summary_facts",
                 "summary_impact",
                 "read_at",
+                "original_opened_at",
                 "summary_version_id",
                 "subcategory_tags",
             },
@@ -266,10 +267,39 @@ class ApiTests(unittest.TestCase):
             db.init_db()
             row = next(row for row in self.client.get('/api/articles', params={'q': status}).json() if row['id'] == article_id)
             self.assertEqual(timestamp, row['read_at'])
+            self.assertIsNone(row['original_opened_at'])
             self.assertEqual(status, row['summary_status'])
             if status == 'done':
                 self.assertEqual(timestamp, self.client.get(f'/api/articles/{article_id}').json()['read_at'])
         self.assertEqual(404, self.client.post('/api/articles/999999/read').status_code)
+
+    def test_original_opens_persist_independently_without_requesting_summaries(self) -> None:
+        with patch('app.routes.articles.run_requested_summaries') as run_summaries:
+            for status in ('unrequested', 'pending', 'failed', 'done'):
+                with self.subTest(status=status):
+                    article_id = self.insert_article(f'original-{status}', category='Tech', published_at=None, status=status)
+                    initial = next(row for row in self.client.get('/api/articles').json() if row['id'] == article_id)
+                    self.assertIsNone(initial['original_opened_at'])
+                    response = self.client.post(f'/api/articles/{article_id}/original-opened')
+                    self.assertEqual(200, response.status_code)
+                    self.assertEqual({'original_opened_at'}, set(response.json()))
+                    timestamp = response.json()['original_opened_at']
+                    self.assertTrue(timestamp.endswith('+00:00'))
+                    self.assertEqual(response.json(), self.client.post(f'/api/articles/{article_id}/original-opened').json())
+                    db.init_db()
+                    row = next(row for row in self.client.get('/api/articles').json() if row['id'] == article_id)
+                    self.assertEqual(timestamp, row['original_opened_at'])
+                    self.assertIsNone(row['read_at'])
+                    self.assertEqual(status, row['summary_status'])
+                    if status == 'done':
+                        detail = self.client.get(f'/api/articles/{article_id}').json()
+                        self.assertEqual(timestamp, detail['original_opened_at'])
+                        self.assertIsNone(detail['read_at'])
+                    self.client.post(f'/api/articles/{article_id}/read')
+                    after_read = self.client.post(f'/api/articles/{article_id}/original-opened').json()
+                    self.assertEqual(timestamp, after_read['original_opened_at'])
+            self.assertEqual(404, self.client.post('/api/articles/999999/original-opened').status_code)
+            run_summaries.assert_not_called()
 
     def test_article_progress_endpoint_preserves_privacy_and_authoritative_status(self) -> None:
         import app.summary_progress as progress_module
@@ -492,7 +522,7 @@ class ApiTests(unittest.TestCase):
                         self.assertEqual([], self.client.get('/api/articles', params={'category': category, 'q': unrelated, 'sort': mode}).json())
         rows = self.client.get('/api/articles').json()
         self.assertCountEqual(matching, [row['id'] for row in rows])
-        self.assertEqual({'id', 'title', 'source', 'category', 'published_at', 'url', 'summary_status', 'read_at', 'subcategory_tags'}, set(rows[0]))
+        self.assertEqual({'id', 'title', 'source', 'category', 'published_at', 'url', 'summary_status', 'read_at', 'original_opened_at', 'subcategory_tags'}, set(rows[0]))
         db.init_db()
         self.assertCountEqual(matching, [row['id'] for row in self.client.get('/api/articles').json()])
 

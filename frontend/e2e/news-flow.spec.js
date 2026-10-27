@@ -175,14 +175,17 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   const pendingPopup = await pendingPopupPromise
   await expect(pendingPopup).toHaveURL('https://example.com/pending-story')
   await pendingPopup.close()
+  await expect(pendingCard.getByText('Original opened', { exact: true })).toBeVisible()
   await expect(pendingCard.getByText('Summary read', { exact: true })).toHaveCount(0)
   await page.reload()
   const persistedPreferences = await (await page.request.get(`${backendURL}/api/preferences`)).json()
   expect(persistedPreferences.focused_interests).toEqual(preferences.focused_interests)
   expect(persistedPreferences.summary_style).toEqual(preferences.summary_style)
   await expect(pendingCard.getByText('Summary read', { exact: true })).toHaveCount(0)
+  await expect(pendingCard.getByText('Original opened', { exact: true })).toBeVisible()
   const afterSourceOpen = await (await page.request.get(`${backendURL}/api/articles`)).json()
   expect(afterSourceOpen.find((article) => article.url === 'https://example.com/pending-story').read_at).toBeNull()
+  expect(afterSourceOpen.find((article) => article.url === 'https://example.com/pending-story').original_opened_at).toBeTruthy()
   await expect(pendingCard.getByText('Summary in progress')).toBeVisible()
 
   const searchedFeed = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/articles'
@@ -319,14 +322,17 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   const popup = await popupPromise
   await expect(popup).toHaveURL('https://example.com/original-story')
   await popup.close()
+  await expect(page.getByText('Original opened', { exact: true })).toBeVisible()
 
   await page.goto('/')
   await expect(page).toHaveURL(/\/feed$/)
   await expect(page.getByText('Browser-tested technology story')).toBeVisible()
   const readCard = page.getByRole('link', { name: /Open summary: Browser-tested technology story/ })
   await expect(readCard.getByText('Summary read', { exact: true })).toBeVisible()
+  await expect(readCard.getByText('Original opened', { exact: true })).toBeVisible()
   await page.reload()
   await expect(readCard.getByText('Summary read', { exact: true })).toBeVisible()
+  await expect(readCard.getByText('Original opened', { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: 'test-results/news-read-mobile.png', fullPage: true })
 

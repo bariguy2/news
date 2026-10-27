@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getArticle, markArticleRead } from '../api.js'
+import { getArticle, markArticleRead, markOriginalOpened } from '../api.js'
 import Detail from './Detail.jsx'
 
-vi.mock('../api.js', () => ({ getArticle: vi.fn(), markArticleRead: vi.fn() }))
+vi.mock('../api.js', () => ({ getArticle: vi.fn(), markArticleRead: vi.fn(), markOriginalOpened: vi.fn() }))
 
 const article = { id: 1, title: 'A readable story', source: 'Source', category: 'Tech',
   url: 'https://example.com/story', published_at: null, summary_facts: 'Facts remain visible.',
@@ -22,6 +22,7 @@ describe('reading article summaries', () => {
     vi.resetAllMocks()
     getArticle.mockResolvedValue(article)
     markArticleRead.mockResolvedValue({ read_at: '2026-10-09T12:00:00Z' })
+    markOriginalOpened.mockResolvedValue({ original_opened_at: '2026-10-27T12:00:00Z' })
   })
 
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -61,6 +62,11 @@ describe('reading article summaries', () => {
     await screen.findByText('Facts remain visible.')
     expect(screen.queryByRole('button', { name: 'Summarize again' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Read full article/ })).toHaveAttribute('href', article.url)
+    expect(markOriginalOpened).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('link', { name: /Read full article/ }))
+    expect(await screen.findByText('Original opened', { exact: true })).toBeVisible()
+    expect(markOriginalOpened).toHaveBeenCalledExactlyOnceWith(article.id)
+    expect(screen.getByText('Summary read', { exact: true })).toBeVisible()
   })
 
   it('shows the article subcategories next to its existing main category', async () => {
@@ -79,6 +85,7 @@ describe('reading article summaries', () => {
     vi.useFakeTimers()
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false,
       addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    getArticle.mockResolvedValue({ ...article, original_opened_at: '2026-10-27T12:00:00Z' })
     const view = renderDetail()
     await act(async () => {})
     const visible = view.container.querySelectorAll('.typing-preview-visible')

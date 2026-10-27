@@ -4,6 +4,7 @@ import { getArticles, getPreferences, requestSummary } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import ArticleProgress from '../components/ArticleProgress.jsx'
 import ArticleTags from '../components/ArticleTags.jsx'
+import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
 
 
@@ -17,6 +18,7 @@ function StoryCardContent({ article }) {
       <div className="story-meta">
         <span className="category-badge">{article.category}</span>
         {article.summary_status === 'done' && article.read_at && <span className="read-badge">Summary read</span>}
+        {article.original_opened_at && <span className="read-badge original-opened-badge">Original opened</span>}
         <span>{article.source}</span>
         <span aria-hidden="true">·</span>
         <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
@@ -43,6 +45,7 @@ function Feed({ savedView }) {
   const [requestErrors, setRequestErrors] = useState({})
   const refreshArticles = useRef(() => {})
   const summaryUpdates = useRef({ revision: 0, articles: {} })
+  const originalOpens = useRef(new Map())
   const listRef = useRef(null)
   const returnPosition = useRef(view.current.position)
   const positionRestored = useRef(false)
@@ -98,6 +101,12 @@ function Feed({ savedView }) {
     refreshArticles.current()
   }, [])
 
+  const handleOriginalOpened = useCallback((articleId, timestamp) => {
+    originalOpens.current.set(articleId, timestamp)
+    setArticles((previous) => previous.map((item) => item.id === articleId
+      ? { ...item, original_opened_at: timestamp } : item))
+  }, [])
+
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search.trim()), 300)
     return () => window.clearTimeout(timer)
@@ -149,6 +158,7 @@ function Feed({ savedView }) {
         const resolved = result.map((item) => {
           const update = summaryUpdates.current.articles[item.id]
           return { ...item,
+            original_opened_at: item.original_opened_at ?? originalOpens.current.get(item.id) ?? null,
             ...(item.summary_status === 'pending' && update?.revision > requestRevision
               ? { summary_status: update.status } : {}),
           }
@@ -294,10 +304,10 @@ function Feed({ savedView }) {
                     {requesting[article.id] ? 'Requesting…' : article.summary_status === 'failed' ? 'Retry summary' : 'Summarize'}
                   </button>
                 )}
-                <a className="story-original-link" href={article.url} target="_blank" rel="noopener noreferrer"
+                <OriginalSourceLink key={article.id} article={article} onSaved={handleOriginalOpened} className="story-original-link"
                   aria-label={`Read original at ${article.source}`}>
                   Read original<span className="story-original-provider"> at {article.source}</span> <span aria-hidden="true">↗</span>
-                </a>
+                </OriginalSourceLink>
               </div>
               {requestErrors[article.id] && <p role="alert">{requestErrors[article.id]}</p>}
             </article>

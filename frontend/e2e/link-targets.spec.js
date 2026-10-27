@@ -16,6 +16,9 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
   } }))
   await page.route((url) => url.pathname === '/api/articles', (route) => route.fulfill({ json: rows }))
   await page.route('**/api/articles/9901', (route) => route.fulfill({ json: detail }))
+  await page.route('**/api/articles/9902/original-opened', (route) => route.fulfill({ json: {
+    original_opened_at: '2026-10-27T12:00:00Z',
+  } }))
   await page.route('**/api/articles/9903/progress', (route) => route.fulfill({ json: {
     stage: 'failed', percentage: 0, elapsed_seconds: 0, estimated: false,
   } }))

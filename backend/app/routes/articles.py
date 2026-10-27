@@ -37,11 +37,16 @@ class ArticleListItem(BaseModel):
     url: str
     summary_status: Literal["unrequested", "pending", "done", "failed"]
     read_at: str | None
+    original_opened_at: str | None
     subcategory_tags: list[ArticleTag] = Field(default_factory=list)
 
 
 class ReadStatus(BaseModel):
     read_at: str
+
+
+class OriginalOpenStatus(BaseModel):
+    original_opened_at: str
 
 
 class ArticleProgressResponse(BaseModel):
@@ -75,6 +80,7 @@ class ArticleDetail(BaseModel):
     summary_facts: str
     summary_impact: str
     read_at: str | None
+    original_opened_at: str | None
     summary_version_id: str | None
     subcategory_tags: list[ArticleTag] = Field(default_factory=list)
 
@@ -120,7 +126,7 @@ def list_articles(
             parameters.append(limit)
         rows = conn.execute(
             f"""
-            SELECT id, title, source, category, published_at, url, summary_status, read_at,
+            SELECT id, title, source, category, published_at, url, summary_status, read_at, original_opened_at,
                    raw_excerpt, COALESCE((SELECT publisher_key FROM feeds WHERE feeds.id = articles.feed_id), source) AS publisher_key
             FROM articles
             WHERE {' AND '.join(where)}
@@ -157,12 +163,28 @@ def list_articles(
 
 @router.post("/articles/{article_id}/read", response_model=ReadStatus)
 def mark_article_read(article_id: int) -> dict[str, str]:
-    """Persist the first open time without changing the summary state."""
+    """Persist the first summary open without changing the summary state."""
     with get_conn() as conn:
         row = conn.execute(
             """
             UPDATE articles SET read_at = COALESCE(read_at, ?)
             WHERE id = ? RETURNING read_at
+            """,
+            (datetime.now(timezone.utc).isoformat(), article_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Article not found")
+    return dict(row)
+
+
+@router.post("/articles/{article_id}/original-opened", response_model=OriginalOpenStatus)
+def mark_original_opened(article_id: int) -> dict[str, str]:
+    """Record a source-link open independently of summary reading or generation."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            UPDATE articles SET original_opened_at = COALESCE(original_opened_at, ?)
+            WHERE id = ? RETURNING original_opened_at
             """,
             (datetime.now(timezone.utc).isoformat(), article_id),
         ).fetchone()
@@ -204,7 +226,7 @@ def get_article(article_id: int) -> dict[str, object]:
         row = conn.execute(
             """
             SELECT id, title, source, category, published_at, url,
-                   summary_facts, summary_impact, read_at, summary_version_id, raw_excerpt
+                   summary_facts, summary_impact, read_at, original_opened_at, summary_version_id, raw_excerpt
             FROM articles
             WHERE id = ? AND summary_status = 'done'
             """,

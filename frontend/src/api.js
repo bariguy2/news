@@ -56,6 +56,11 @@ export function markArticleRead(articleId) {
 }
 
 
+export function markOriginalOpened(articleId) {
+  return apiFetch(`/api/articles/${articleId}/original-opened`, { method: 'POST', keepalive: true })
+}
+
+
 export function getArticleProgress(articleId) {
   return apiFetch(`/api/articles/${articleId}/progress`)
 }

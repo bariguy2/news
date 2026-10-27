@@ -48,6 +48,20 @@ class HostedPostgresTests(unittest.TestCase):
                 usage.reserve(config, 'text', 'summary', 'test', 'hash')
         self.assertEqual(21000, usage.report()[0]['used_nano'])
 
+    def test_original_and_summary_opens_are_independent_on_postgres(self):
+        from app.routes import articles
+        with patch.object(articles, 'get_conn', db.get_conn):
+            original = articles.mark_original_opened(1)
+            self.assertTrue(original['original_opened_at'])
+            self.assertEqual(original, articles.mark_original_opened(1))
+            with db.get_conn() as conn:
+                self.assertIsNone(conn.execute('SELECT read_at FROM articles WHERE id = 1').fetchone()['read_at'])
+            summary = articles.mark_article_read(1)
+            self.assertTrue(summary['read_at'])
+            detail = articles.get_article(1)
+            self.assertEqual(original['original_opened_at'], detail['original_opened_at'])
+            self.assertEqual(summary['read_at'], detail['read_at'])
+
     def test_versions_migration_operator_and_purge_retention(self):
         for _ in range(2):
             with db.get_conn() as conn:

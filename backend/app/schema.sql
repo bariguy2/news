@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS articles (
     summary_facts TEXT,
     summary_impact TEXT,
     summary_status TEXT NOT NULL DEFAULT 'pending',  -- unrequested|pending|done|failed
+    original_opened_at TEXT,
     read_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC);

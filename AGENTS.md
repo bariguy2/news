@@ -129,6 +129,7 @@ The system uses:
   Cards offer Summarize for untouched stories and Retry summary for failures.
   Original-source links leave summary read status untouched; completed cards
   display Summary read after the summary detail is opened.
+  Source links separately persist `original_opened_at` and display Original opened.
   `components/ArticleTags.jsx` renders passive topic/team chips on all card states
   and detail headers. The 25 suggested teams have local logos/published colors in
   `public/team-logos/` and `src/data/teamBadges.json`. Color-tinted backgrounds use
@@ -158,6 +159,42 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Independent original-source open indicators (2026-10-27)
+
+The user reported that cards show Summary read but no original-article read
+indicator, and authorized pushing the fix and running it locally. The previous
+source/read separation intentionally stopped writing `read_at` from external
+links but had no independent source-open state. This extension adds nullable
+`original_opened_at` to articles with idempotent SQLite/PostgreSQL startup
+migrations, and `POST /api/articles/{id}/original-opened` records the first open
+for any summary state. Both public list/detail responses include the timestamp.
+Source opens never change `read_at`, summary output, status, ranking or AI work.
+
+Feed cards and detail headers show Original opened independently of Summary
+read. The shared OriginalSourceLink retains ordinary new-tab navigation and
+records normal/keyboard/modified primary clicks and middle-clicks through a
+keepalive request. It coalesces repeat clicks, offers a save retry on failure,
+and ignores component updates after unmount. Feed merges saved timestamps over
+stale polling responses. Source-only visits retain first-open summary typing;
+only summary reads soften headlines. Historical source visits cannot be inferred
+and are not backfilled. This extends baseline steps 1, 7, 9 and 10 without
+accounts or changes to the collection/generation boundaries.
+
+Regression coverage now includes API privacy, both independent timestamps,
+all summary states, idempotency/reinitialization, legacy migration, optional
+PostgreSQL behavior, source-click variants/failures/retry/cleanup, stale polls,
+first-open typing after a source visit, and the real-API browser flow persisting
+both indicators after reload. Automated suites/E2E/build have not been run
+locally under the user's verification instruction; GitHub CI is pending push.
+Python AST syntax checks pass for all five changed Python files and
+`git diff --check` passes. Both local services return HTTP 200; the live list
+includes `original_opened_at`, confirming startup migration on the configured
+database. No read-status test writes or AI requests were made against live data.
+The user explicitly requested leaving the updated app running: backend root
+PID 2236 (reloader 27076, worker 27036) and Vite PID 32044 are tracked with their
+children in ignored `.run/windows-dev.json`, listening on 8000/5173. No pre-existing
+server was stopped. No test process was started, and no database reset is involved.
 
 ### Other-device frontend work rebased onto concurrent collection main (2026-10-27)
 

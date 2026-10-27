@@ -194,7 +194,7 @@ The nine tables are:
 | `feed_fetch_runs` | Seven-day source outcomes and timing diagnostics |
 | `article_discoveries` | Original feed/URL/category provenance for deduplicated articles |
 
-Startup migrates `read_at`, `summary_version_id`, focused interests, and summary
+Startup migrates `read_at`, `original_opened_at`, `summary_version_id`, focused interests, and summary
 style without clearing existing data. Legacy summaries receive archived versions
 with unknown model attribution. Article purges and resets retain summary history
 and usage; version `article_id` becomes null when its article is deleted.
@@ -297,6 +297,7 @@ CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`
 | `GET /articles/{id}` | Completed summary only; 404 for missing or incomplete articles |
 | `POST /articles/{id}/summarize` | Atomically queue untouched/failed work; reuse pending/completed work; 404 if missing; `regenerate=true` returns 403 |
 | `POST /articles/{id}/read` | Idempotently persist and return first-open `read_at` |
+| `POST /articles/{id}/original-opened` | Idempotently persist first source-link open as `original_opened_at`, independent of summary read/generation |
 | `GET /articles/{id}/progress` | `stage`, `percentage`, `elapsed_seconds`, `estimated`; no source text or partial output |
 | `GET /categories` | Sorted distinct feed categories |
 | `GET /preferences` | `onboarded`, `selected_categories`, `focused_interests`, `summary_style` |
@@ -304,7 +305,7 @@ CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`
 | `POST /refresh` | Queue full refresh and return `{"status":"started"}` |
 
 List fields are `id`, `title`, `source`, `category`, `published_at`, `url`,
-`summary_status`, `read_at`, and `subcategory_tags`. Detail returns the same metadata except
+`summary_status`, `read_at`, `original_opened_at`, and `subcategory_tags`. Detail returns the same metadata except
 `summary_status`, plus `summary_facts`, `summary_impact`, and `summary_version_id`.
 Lists omit summaries and source text; details also omit source text. Search
 covers title, source, category, RSS excerpt, and saved summary sections.
@@ -355,6 +356,8 @@ a terminal result enables opening/retrying immediately. Progress is estimated,
 monotonic within an attempt sequence, and reaches 100% only after successful
 publication. Summary read means the summary was opened, not proof of reading
 completion. Original-source opens do not change summary read status.
+They persist an independent Original opened badge; historical source opens cannot
+be backfilled. Failed saves offer a retry without blocking external navigation.
 
 Background polls retain the search query and avoid the initial loading indicator.
 Older in-flight list responses cannot overwrite newer terminal progress updates.

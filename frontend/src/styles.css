@@ -470,6 +470,9 @@ h1 {
   font-weight: 700;
 }
 
+.original-opened-badge { color: #36566c; background: #e6edf1; }
+.source-save-error { flex-basis: 100%; }
+
 .article-progress { margin: 1rem 0; }
 .article-progress-heading {
   display: flex;
