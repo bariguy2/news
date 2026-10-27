@@ -8,8 +8,7 @@ in the pipeline; show code only when the user asks for it.
 ## Repository guidance
 
 Read [AGENTS.md](AGENTS.md) and the complete [product roadmap](docs/plan_mvp.md)
-before implementing changes. The active [article collection plan](docs/plan_article_pipeline.md)
-contains the current implementation scope and remaining acceptance work.
+before implementing changes.
 [README](README.md) owns setup, diagnostics, configuration, and test commands.
 
 The app remains local and single-user: FastAPI, React/Vite, SQLite or backend-only
@@ -29,7 +28,6 @@ with actual verification and any unfinished work in the same implementation chan
 
 Follow the [plan lifecycle rule](AGENTS.md#plan-document-lifecycle): consolidate
 lasting behavior into maintained docs and delete a plan only after its entire
-required scope and acceptance checks are complete. The collection plan remains
-active while its seven-day observation is unfinished. Accounts, hosting, mobile
+required scope and acceptance checks are complete. Accounts, hosting, mobile
 delivery, event groups/source tabs, push acquisition, and news APIs are later
 roadmap work; do not introduce them speculatively.

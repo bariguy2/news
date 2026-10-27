@@ -415,6 +415,12 @@ Manual refresh coalesces requests, respects a 30-second minimum gap, and cannot
 bypass failure backoff or Retry-After. Partial feeds publish usable entries but
 retain a degraded status and do not adopt new cache validators.
 
+Headlines, provenance, validators, and source state commit together; a failed
+transaction leaves the source eligible for retry without skipping unseen entries.
+Fetch-to-commit telemetry is a separate nullable diagnostic write, so a reporting
+failure cannot undo publication. Parsing runs off the event loop with bounded
+input, but an already-running parser thread cannot be forcibly cancelled.
+
 Canonical identity removes fragments, default ports, and an explicit list of
 tracking parameters. It preserves unknown parameters, path spelling, and distinct
 publisher reports. Original URLs and feed/category discovery records remain.
@@ -449,8 +455,8 @@ Run these commands from `backend/`:
 # A separate SQLite observation database, all categories, and no AI calls.
 .venv/bin/python -m app.ingest.manage observe --database ../.run/observation.db --seconds 180 --output ../.run/observation.json
 
-# Resume that isolated observation for the seven-day acceptance window.
-.venv/bin/python -m app.ingest.manage observe --database ../.run/observation.db --resume --seconds 604800 --output ../.run/observation-week.json
+# Optionally resume that isolated observation for another bounded run.
+.venv/bin/python -m app.ingest.manage observe --database ../.run/observation.db --resume --seconds 180 --output ../.run/observation.json
 ```
 
 Observation refuses the default application database and existing files unless
@@ -459,9 +465,11 @@ The process must stay running for the requested duration; it closes workers and
 connections on exit. It does not host the website or make the service available
 while the machine is asleep. Reports distinguish fetch-to-commit durations from
 unknown publisher availability and unmeasured browser visibility. The
-five-minute source-to-feed target and seven-day coverage/reliability acceptance
-remain unverified by a short successful observation. See the active
-[implementation plan](docs/plan_article_pipeline.md).
+five-minute source-to-feed target remains unverified by a short successful
+observation. The seven-day observation and formal geographic coverage review
+were removed from this release's required scope at the user's request. Operating
+diagnostics remain available; the broader [product roadmap](docs/plan_mvp.md)
+still defines the worldwide coverage and freshness goals.
 
 ## AI configuration and usage safeguards
 

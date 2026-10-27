@@ -1,11 +1,13 @@
 # News Summary Service — Product Vision and Implementation Plan
 
-Last reconciled with the repository: 2026-10-26.
+Last reconciled with the repository: 2026-10-27.
 
 This document separates the approved product destination from the implemented
 local MVP and the future work connecting them. The product vision was expanded
 on 2026-10-25. Independent collection and single-user preference ranking are now
-implemented; their long-run acceptance and the remaining product phases are open.
+implemented. Their scoped revamp is complete after the user removed the seven-day
+observation and formal geographic review requirements; the remaining product
+phases and broader service targets are still open.
 [AGENTS.md](../AGENTS.md) records implementation history and verification results;
 [README.md](../README.md) provides setup and operating commands. The original
 local-only, automatic-summary design was superseded by the hosted-AI extension
@@ -267,8 +269,9 @@ three. Shutdown drains in-flight work and leaves undispatched requests durable.
 
 `COLLECTION_MODE=legacy` restores the older 30-minute shared coordinator for
 rollback, retaining the additive schema. Only one mode/process may own a database.
-Detailed contracts, measurements, and remaining verification are in the active
-[collection plan](plan_article_pipeline.md) and [README](../README.md#article-collection-and-diagnostics).
+Operating contracts and diagnostics are in
+[README](../README.md#article-collection-and-diagnostics); actual verification
+results and limitations are recorded in [AGENTS.md](../AGENTS.md).
 
 ### Step 7 — REST API
 
@@ -366,7 +369,7 @@ A live one-article smoke test is recorded in AGENTS.md. A representative 30–50
 article comparison and human review remain follow-up work; the evaluator is
 fallible and never automatically selects the production provider.
 
-## Proposed delivery phases — not implemented
+## Product delivery phases — partial implementation
 
 This sequence bridges the current code to the agreed product. It is a planning
 sequence, not a commitment to specific vendors, source counts, or release dates.
@@ -376,10 +379,12 @@ explicit migrations; preserve the working API where possible and document change
 
 ### Phase 1 — Broader, prompt, resilient headline collection
 
-The proposed [article collection implementation plan](plan_article_pipeline.md)
-details RSS transport, independent scheduling, durable recovery, source coverage,
-and a later single-user preference-ranking release. Its code is implemented with short-run verification; seven-day observation and
-reviewed geographic coverage acceptance remain unfinished. Accounts, event grouping, and
+The scoped RSS collection and single-user preference-ranking revamp is delivered;
+verification and limitations are recorded in [AGENTS.md](../AGENTS.md). Its
+focused plan was deleted after the user removed the seven-day observation and
+formal geographic coverage review from required scope. Neither check was
+completed. The broader worldwide coverage and five-minute freshness targets
+remain product goals, not verified guarantees. Accounts, event grouping, and
 hosting retain their separate roadmap scope.
 
 Extend `backend/app/ingest/rss.py`, feed configuration, and scheduling to support
@@ -399,6 +404,14 @@ coverage gaps and unknown timing, and show that one slow/failing source or AI
 request does not stall other headlines. Verify restart recovery, no duplicate
 inserts, and varied usable results across representative selected categories.
 
+Future acquisition choices are conditional, not prerequisites for closing the
+delivered local revamp. Consider WebSub only for useful sources advertising a hub
+and after a public callback is available; design subscription verification,
+renewal, authenticated delivery, duplicate handling, and polling recovery.
+Consider a news API only for a demonstrated coverage or freshness gap, comparing
+unique coverage, attribution, timestamps, quotas, cost, permitted use, and article
+access. Keep adapters behind the existing ingestion contract; no vendor is chosen.
+
 ### Phase 2 — Article identity and event groups
 
 Add conservative repeated-article detection beyond exact URL matching, with
@@ -408,6 +421,8 @@ and attribution; a group is a navigation structure, not a shared factual record.
 Keep distinct reports accessible through labeled source tabs. If duplicate
 syndicated copies are collapsed, preserve their publisher/source provenance.
 Uncertain matches should stay separate rather than hide unrelated reporting.
+Validate false merges against a representative labeled set of same-event and
+different-event articles before exposing source tabs.
 
 The database needs a distinction between article identity and event membership.
 The API needs group metadata and a list of source articles while retaining an

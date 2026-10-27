@@ -151,6 +151,24 @@ Important invariants:
 
 ## Current status
 
+### Article collection plan closed after scope reduction (2026-10-27)
+
+The user declined the remaining seven-day reliability observation and formal
+geographic coverage review. These checks are removed from the required scope,
+not performed or reported as passed. With the implemented collection/ranking
+scope and its completed verification recorded below, the focused plan is closed
+and deleted. Operating contracts and commands remain in README, future acquisition
+and event-grouping decisions remain in the product roadmap, and active references
+have been updated. Git retains the committed plan in implementation commit
+`1f8c219`, which was pushed to `dev/bariguy/robustify_rss`.
+
+The short observation does not establish sustained reliability, worldwide
+coverage, or the five-minute source-to-feed target. No runtime feature or
+diagnostic capability is removed; the active product roadmap remains unfinished.
+Verification for this cleanup: local Markdown links, removed-plan references,
+and `git diff --check`. Documentation only; no application tests, live calls,
+database changes, or service launches were required.
+
 ### Independent article collection and preference ranking (2026-10-26)
 
 Implemented the user-authorized collection plan in the existing stack: independent
@@ -180,7 +198,7 @@ only database work; extraction/model calls are not repeated by a write retry.
 Article downloading also uses the bounded transport so expanded sources cannot
 silently redirect extraction to private/local destinations.
 
-Verification is recorded in the active plan and README commands. The short live
+Verification is recorded here; operating commands are in README. The short live
 observation used only `.run/collection-observation.db`: 337 unique articles,
 three successful source sweeps, 39 full responses and 15 conditional 304 responses,
 zero AI attempts, all articles unrequested. Category membership counts overlap:
@@ -214,24 +232,23 @@ or reset-test process remaining; ports 18000/15173 are closed. Existing user
 listeners on 8000/5173 remain. PostgreSQL test connections close and discard their
 temporary tables. No long-running agent-owned process is left behind.
 
-In progress: the required seven-day observation and reviewed geographic coverage
-assessment. Keep `docs/plan_article_pipeline.md` active; do not mark its full
-acceptance complete or delete it based on short-run results. A resumable,
-isolated observation command is documented in README. No observation process
-is intended to remain running after this task. No real article/preference reset,
-live AI call, dependency change, commit, push, or public deployment is part of
-this implementation.
+The seven-day observation and reviewed geographic coverage assessment were
+initially left unfinished, then removed from required scope on 2026-10-27 as
+recorded above. Optional isolated observation commands remain in README.
+No real article/preference reset, live AI call, dependency change, or public
+deployment was part of this implementation.
 
 ### Article collection revamp planned (2026-10-26)
 
-At the user's request, `docs/plan_article_pipeline.md` defines a proposed staged
+Historical planning record (plan deleted on 2026-10-27): at the user's request,
+`docs/plan_article_pipeline.md` defined a proposed staged
 revamp: bounded concurrent RSS retrieval, independent collection/summary work,
 persisted source schedules and health, incremental publication, conservative
 article identity, broader verified coverage, and later preference ranking.
 It addresses database contention, retention/request races, conditional-cache
 reset behavior, the 50-result visibility limit, measurement, rollout/rollback,
 and explicit gates for optional push/API acquisition and later roadmap phases.
-The product roadmap links to this focused implementation plan.
+The product roadmap linked to this focused implementation plan at that time.
 
 Done: planning documentation only. No pipeline, schema, configuration, data,
 or runtime behavior has changed. Next: review the proposed scope and implement
