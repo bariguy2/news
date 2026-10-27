@@ -138,7 +138,7 @@ function Detail() {
         </TypingPreview> : <SummarySections facts={<SummaryContent text={article.summary_facts} />}
           impact={<SummaryContent text={article.summary_impact} />} />}
 
-        <OriginalSourceLink key={id} article={article} onSaved={handleOriginalOpened} className="source-link">
+        <OriginalSourceLink key={`original-${id}`} article={article} onSaved={handleOriginalOpened} className="source-link">
           <span>Read full article at {article.source}</span> <span aria-hidden="true">↗</span>
         </OriginalSourceLink>
       </article>

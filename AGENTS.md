@@ -196,6 +196,13 @@ PID 2236 (reloader 27076, worker 27036) and Vite PID 32044 are tracked with thei
 children in ignored `.run/windows-dev.json`, listening on 8000/5173. No pre-existing
 server was stopped. No test process was started, and no database reset is involved.
 
+The initial pushed CI run 40586047017 passes backend/build but catches duplicate
+React sibling keys between TypingPreview and OriginalSourceLink in Detail.
+This prevented correct typing cleanup in two existing unit checks. The source
+link now uses a distinct `original-` key while retaining remounts on article
+navigation. The correction is verified by static review and diff checks;
+the follow-up CI run is pending push. No tests were disabled or loosened.
+
 ### Other-device frontend work rebased onto concurrent collection main (2026-10-27)
 
 The user requested synchronizing both the current branch and main after work
