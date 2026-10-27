@@ -186,7 +186,7 @@ all summary states, idempotency/reinitialization, legacy migration, optional
 PostgreSQL behavior, source-click variants/failures/retry/cleanup, stale polls,
 first-open typing after a source visit, and the real-API browser flow persisting
 both indicators after reload. Automated suites/E2E/build have not been run
-locally under the user's verification instruction; GitHub CI is pending push.
+locally under the user's verification instruction; verification runs in GitHub CI.
 Python AST syntax checks pass for all five changed Python files and
 `git diff --check` passes. Both local services return HTTP 200; the live list
 includes `original_opened_at`, confirming startup migration on the configured
@@ -200,8 +200,17 @@ The initial pushed CI run 40586047017 passes backend/build but catches duplicate
 React sibling keys between TypingPreview and OriginalSourceLink in Detail.
 This prevented correct typing cleanup in two existing unit checks. The source
 link now uses a distinct `original-` key while retaining remounts on article
-navigation. The correction is verified by static review and diff checks;
-the follow-up CI run is pending push. No tests were disabled or loosened.
+navigation. No tests were disabled or loosened.
+
+Verified: CI run 40586346352 on 0b766cd passes Backend tests (27s), Frontend
+tests (14s), Production build (13s), and all 11 Chrome E2E tests (job 47s).
+The browser flow proves independent original/summary badges and persistence
+after reload against isolated real API data. Its 390px screenshot was downloaded
+to ignored `.run/original-open-ci` and visually checked: source-only, summary-only
+and both badges wrap cleanly, and source-only headlines retain unread styling.
+No local automated suites/build were run. The CI watcher exited normally;
+only the user-requested development services remain running. This final
+verification note changes documentation only; application code matches that run.
 
 ### Other-device frontend work rebased onto concurrent collection main (2026-10-27)
 
