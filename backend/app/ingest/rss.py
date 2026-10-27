@@ -175,19 +175,16 @@ def fetch_all_feeds(
 
 def main() -> int:
     """Verify all starter feeds and return a shell-friendly status code."""
+    import asyncio
+    from app.ingest.catalog import SOURCES
+    from app.ingest.manage import verify
+    report = asyncio.run(verify(SOURCES))
     all_ok = True
-    for name, url, _category in STARTER_FEEDS:
-        result = verify_feed(name, url)
-        outcome = "PASS" if result.ok else "FAIL"
-        details = (
-            f"status={result.status} entries={result.entry_count} "
-            f"bozo={result.bozo} final_url={result.final_url}"
-        )
-        if result.error:
-            details = f"{details} error={result.error}"
-        print(f"{outcome} {result.name}: {details}")
-        all_ok = all_ok and result.ok
-
+    for result in report['sources']:
+        ok = result['outcome'] == 'ok'
+        print(f"{'PASS' if ok else 'FAIL'} {result['name']}: "
+              f"status={result['status']} entries={result['entries']} outcome={result['outcome']}")
+        all_ok = all_ok and ok
     return 0 if all_ok else 1
 
 

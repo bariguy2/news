@@ -1,6 +1,7 @@
 """Local SQLite or hosted PostgreSQL connection and initialization helpers."""
 
 import sqlite3
+from time import sleep
 from pathlib import Path
 
 import psycopg
@@ -13,16 +14,9 @@ from app.config import DATABASE_URL, DB_PATH
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 POSTGRES_SCHEMA_PATH = Path(__file__).with_name("schema_postgres.sql")
 
-STARTER_FEEDS = (
-    ("BBC World News", "http://feeds.bbci.co.uk/news/world/rss.xml", "World"),
-    ("NPR News", "https://feeds.npr.org/1001/rss.xml", "World"),
-    ("TechCrunch", "https://techcrunch.com/feed/", "Tech"),
-    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index", "Tech"),
-    ("The Verge", "https://www.theverge.com/rss/index.xml", "Tech"),
-    ("ESPN Top Headlines", "https://www.espn.com/espn/rss/news", "Sports"),
-    ("CNBC Business", "https://www.cnbc.com/id/10001147/device/rss/rss.html", "Business"),
-    ("NASA Breaking News", "https://www.nasa.gov/news-release/feed/", "Science"),
-)
+from app.ingest.catalog import SOURCES, sync_catalog
+
+STARTER_FEEDS = tuple((s['name'], s['url'], s['category']) for s in SOURCES)
 
 
 class ClosingConnection(sqlite3.Connection):
@@ -57,6 +51,28 @@ class PostgresConnection:
 
 
 DatabaseConnection = sqlite3.Connection | PostgresConnection
+
+
+def write_transaction(operation):
+    """Retry only short, database-only transactions; never replay network/AI work."""
+    for attempt in range(3):
+        try:
+            with get_conn() as conn:
+                if isinstance(conn, sqlite3.Connection):
+                    conn.execute('BEGIN IMMEDIATE')
+                else:
+                    conn.execute("SET LOCAL lock_timeout = '2s'")
+                    conn.execute("SET LOCAL statement_timeout = '15s'")
+                return operation(conn)
+        except (sqlite3.OperationalError, psycopg.errors.DeadlockDetected,
+                psycopg.errors.SerializationFailure, psycopg.errors.LockNotAvailable) as exc:
+            if isinstance(exc, sqlite3.OperationalError) and not any(
+                word in str(exc).lower() for word in ('locked', 'busy')
+            ):
+                raise
+            if attempt == 2:
+                raise
+            sleep(0.05 * 2 ** attempt)
 
 
 def get_conn() -> DatabaseConnection:
@@ -109,15 +125,35 @@ def init_db() -> None:
         from app.summarize.versions import preserve_legacy
         preserve_legacy(conn)
 
-        for feed in STARTER_FEEDS:
-            conn.execute(
-                """
-                INSERT INTO feeds (name, url, category)
-                VALUES (?, ?, ?)
-                ON CONFLICT(url) DO NOTHING
-                """,
-                feed,
-            )
+        if not DATABASE_URL:
+            additions = {
+                'feeds': {'catalog_key': 'TEXT', 'publisher_key': 'TEXT',
+                          'language': "TEXT NOT NULL DEFAULT 'en'",
+                          'regions': "TEXT NOT NULL DEFAULT '[]'",
+                          'poll_seconds': 'INTEGER NOT NULL DEFAULT 120'},
+                'articles': {'canonical_url': 'TEXT', 'discovered_at': 'TEXT'},
+                'feed_fetch_runs': {'committed_at': 'TEXT'},
+            }
+            for table, fields in additions.items():
+                existing = {row['name'] for row in conn.execute(f'PRAGMA table_info({table})')}
+                for name, definition in fields.items():
+                    if name not in existing:
+                        conn.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_feed_catalog ON feeds(catalog_key)')
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_article_canonical ON articles(canonical_url)')
+        sync_catalog(conn)
+        from app.ingest.identity import canonical_url
+        # Preserve colliding legacy rows. The oldest representative owns the key.
+        for article in conn.execute('SELECT id, url FROM articles WHERE canonical_url IS NULL ORDER BY id').fetchall():
+            key = canonical_url(article['url'])
+            if key:
+                conn.execute('''UPDATE articles SET canonical_url = ? WHERE id = ?
+                    AND NOT EXISTS (SELECT 1 FROM articles WHERE canonical_url = ?)''',
+                             (key, article['id'], key))
+        conn.execute('''INSERT INTO article_discoveries
+            (article_id, feed_id, observed_url, category, first_seen_at, last_seen_at)
+            SELECT id, feed_id, url, category, fetched_at, fetched_at FROM articles WHERE 1 = 1
+            ON CONFLICT(article_id, feed_id, observed_url) DO NOTHING''')
         conn.execute(
             """
             INSERT INTO preferences (

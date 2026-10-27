@@ -87,6 +87,9 @@ start_fake_process() {
 mkdir -p "$TEST_ROOT/scripts" "$TEST_ROOT/data" "$TEST_ROOT/.run" "$FAKE_BIN"
 mkdir -p "$TEST_ROOT/backend/app" "$TEST_ROOT/backend/.venv/bin"
 cp "$SOURCE_ROOT/backend/app/"{__init__,config,db,reset_feed}.py "$TEST_ROOT/backend/app/"
+mkdir -p "$TEST_ROOT/backend/app/ingest"
+cp "$SOURCE_ROOT/backend/app/ingest/"{__init__,catalog}.py "$TEST_ROOT/backend/app/ingest/"
+cp "$SOURCE_ROOT/backend/app/ingest/sources.json" "$TEST_ROOT/backend/app/ingest/"
 export NEWS_TEST_PYTHON="$SOURCE_ROOT/backend/.venv/bin/python"
 unset DATABASE_URL
 cat >"$TEST_ROOT/backend/.venv/bin/python" <<'EOF'

@@ -1,6 +1,7 @@
 """Article and category API routes."""
 
 from typing import Literal
+import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 from app.db import get_conn
 from app.scheduler import run_requested_summaries
 from app.summary_progress import get_article_progress
+from app.ranking import rank_articles
 
 
 router = APIRouter(prefix="/api", tags=["articles"])
@@ -68,6 +70,7 @@ def list_articles(
     category: str | None = None,
     limit: int = Query(default=50, ge=1),
     q: str | None = Query(default=None, max_length=200),
+    sort: Literal['legacy', 'recent', 'briefing'] = 'legacy',
 ) -> list[dict[str, object]]:
     """Return headlines and their summary state, optionally filtered."""
     categories = list(
@@ -77,7 +80,8 @@ def list_articles(
     parameters: list[object] = []
     if categories:
         placeholders = ", ".join("?" for _ in categories)
-        where.append(f"category IN ({placeholders})")
+        where.append(f"(category IN ({placeholders}) OR EXISTS (SELECT 1 FROM article_discoveries d WHERE d.article_id = articles.id AND d.category IN ({placeholders})))")
+        parameters.extend(categories)
         parameters.extend(categories)
     search = (q or "").strip()
     if search:
@@ -88,22 +92,44 @@ def list_articles(
             f"LOWER(COALESCE({field}, '')) LIKE LOWER(?) ESCAPE '!'" for field in fields
         ) + ")")
         parameters.extend([pattern] * len(fields))
-    parameters.append(limit)
+    order = "published_at DESC NULLS LAST, id DESC"
+    if sort == 'legacy':
+        order = "CASE WHEN summary_status = 'done' THEN 0 ELSE 1 END, " + order
+    if sort != 'briefing':
+        parameters.append(limit)
 
     with get_conn() as conn:
         rows = conn.execute(
             f"""
-            SELECT id, title, source, category, published_at, url, summary_status, read_at
+            SELECT id, title, source, category, published_at, url, summary_status, read_at,
+                   raw_excerpt, COALESCE((SELECT publisher_key FROM feeds WHERE feeds.id = articles.feed_id), source) AS publisher_key
             FROM articles
             WHERE {' AND '.join(where)}
-            ORDER BY CASE WHEN summary_status = 'done' THEN 0 ELSE 1 END,
-                     published_at DESC NULLS LAST, id DESC
-            LIMIT ?
+            ORDER BY {order}
+            {'LIMIT ?' if sort != 'briefing' else ''}
             """,
             parameters,
         ).fetchall()
 
-    return [dict(row) for row in rows]
+        result = [dict(row) for row in rows]
+        if sort == 'briefing':
+            preference = conn.execute('SELECT focused_interests FROM preferences WHERE id = 1').fetchone()
+            try:
+                interests = json.loads(preference['focused_interests']) if preference else {}
+                if not isinstance(interests, dict):
+                    interests = {}
+            except (ValueError, TypeError):
+                interests = {}
+            membership = {}
+            for discovery in conn.execute('SELECT DISTINCT article_id, category FROM article_discoveries').fetchall():
+                membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
+            for article in result:
+                member_categories = membership.get(article['id'], set()) | {article['category']}
+                article['categories'] = member_categories & set(categories) if categories else member_categories
+            result = rank_articles(result, interests, limit)
+    # Internal ranking inputs must never escape even when this function is reused.
+    fields = ArticleListItem.model_fields
+    return [{key: row[key] for key in fields} for row in result]
 
 
 @router.post("/articles/{article_id}/read", response_model=ReadStatus)

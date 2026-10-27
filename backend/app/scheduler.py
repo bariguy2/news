@@ -6,17 +6,18 @@ from datetime import UTC, datetime, timedelta
 import json
 import logging
 import sqlite3
-from threading import Lock
+from threading import Event, Lock
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.config import (
     AUTO_SUMMARY_LIMIT,
+    COLLECTION_MODE,
     PIPELINE_CONCURRENCY,
     RECENCY_WINDOW_HOURS,
     REFRESH_INTERVAL_MINUTES,
 )
-from app.db import DatabaseConnection, get_conn
+from app.db import DatabaseConnection, get_conn, write_transaction
 from app.ingest.extract import extract_full_text
 from app.ingest.rss import fetch_all_feeds
 from app.summarize.service import Generation, summarize_text
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 PIPELINE_JOB_ID = "news-refresh"
 _pipeline_lock = Lock()
+_summary_shutdown = Event()
 _pipeline_running = False
 _pipeline_rerun_requested = False
 _pipeline_rerun_fetch_requested = False
@@ -161,6 +163,8 @@ def _submit_article(
 
 
 def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
+    if _summary_shutdown.is_set():
+        return
     fetched_count = 0
     summarized_count = 0
     failed_count = 0
@@ -220,39 +224,40 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
             categories if fetch_feeds else [],
         ).fetchall()
 
-        start_batch([article['id'] for article in pending_articles])
-        article_iterator = iter(pending_articles)
-        with ThreadPoolExecutor(max_workers=PIPELINE_CONCURRENCY) as executor:
-            futures: dict[Future[ArticleResult], int] = {}
-            for article in article_iterator:
-                future = _submit_article(executor, article, style)
-                futures[future] = article["id"]
-                if len(futures) == PIPELINE_CONCURRENCY:
-                    break
+        conn.commit()
 
-            while futures:
-                future = next(as_completed(tuple(futures)))
-                article_id = futures.pop(future)
-                try:
-                    result = future.result()
-                except Exception:
-                    logger.exception(
-                        "Unexpected worker failure for article %s", article_id
-                    )
-                    result = ArticleResult(article_id, None, False, None)
+    start_batch([article['id'] for article in pending_articles])
+    article_iterator = iter(pending_articles)
+    with ThreadPoolExecutor(max_workers=PIPELINE_CONCURRENCY) as executor:
+        futures: dict[Future[ArticleResult], int] = {}
+        for article in article_iterator:
+            future = _submit_article(executor, article, style)
+            futures[future] = article["id"]
+            if len(futures) == PIPELINE_CONCURRENCY:
+                break
 
-                success = _save_article_result(conn, result)
-                if success:
-                    summarized_count += 1
-                else:
-                    failed_count += 1
-                conn.commit()
-                finish_article(article_id, success)
+        while futures:
+            future = next(as_completed(tuple(futures)))
+            article_id = futures.pop(future)
+            try:
+                result = future.result()
+            except Exception:
+                logger.exception(
+                    "Unexpected worker failure for article %s", article_id
+                )
+                result = ArticleResult(article_id, None, False, None)
 
-                next_article = next(article_iterator, None)
-                if next_article is not None:
-                    next_future = _submit_article(executor, next_article, style)
-                    futures[next_future] = next_article["id"]
+            success = write_transaction(lambda writer: _save_article_result(writer, result))
+            if success:
+                summarized_count += 1
+            else:
+                failed_count += 1
+            finish_article(article_id, success)
+
+            next_article = None if _summary_shutdown.is_set() else next(article_iterator, None)
+            if next_article is not None:
+                next_future = _submit_article(executor, next_article, style)
+                futures[next_future] = next_article["id"]
 
     logger.info(
         "Pipeline complete: fetched=%d summarized=%d failed=%d purged=%d",
@@ -263,7 +268,7 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
     )
 
 
-def run_pipeline(*, fetch_feeds: bool = True) -> None:
+def _run_legacy_pipeline(*, fetch_feeds: bool = True) -> None:
     """Run one pipeline cycle and honor refreshes queued while it is active."""
     global _pipeline_running, _pipeline_rerun_requested, _pipeline_rerun_fetch_requested
 
@@ -305,12 +310,38 @@ def run_pipeline(*, fetch_feeds: bool = True) -> None:
 
 def run_requested_summaries() -> None:
     """Drain persisted summary requests without fetching RSS again."""
-    run_pipeline(fetch_feeds=False)
+    if not _summary_shutdown.is_set():
+        _run_legacy_pipeline(fetch_feeds=False)
+
+
+def run_pipeline(*, fetch_feeds: bool = True) -> None:
+    if COLLECTION_MODE == 'legacy':
+        _run_legacy_pipeline(fetch_feeds=fetch_feeds)
+    elif fetch_feeds:
+        from app.ingest.storage import request_refresh
+        request_refresh()
+    else:
+        run_requested_summaries()
+
+
+def stop_summary_dispatch() -> None:
+    """Finish in-flight work, leaving undispatched requests durable for restart."""
+    _summary_shutdown.set()
 
 
 def create_scheduler() -> BackgroundScheduler:
     """Create the application scheduler with an immediate interval job."""
+    _summary_shutdown.clear()
     scheduler = BackgroundScheduler()
+    if COLLECTION_MODE == 'resilient':
+        from app.ingest.storage import retain_recent
+        scheduler.add_job(run_requested_summaries, 'interval', seconds=10,
+                          next_run_time=datetime.now(), id='requested-summaries',
+                          coalesce=True, max_instances=1)
+        scheduler.add_job(retain_recent, 'interval', minutes=5,
+                          next_run_time=datetime.now(), id='news-retention',
+                          coalesce=True, max_instances=1)
+        return scheduler
     scheduler.add_job(
         run_pipeline,
         "interval",

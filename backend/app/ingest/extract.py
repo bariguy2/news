@@ -1,13 +1,25 @@
 """Failure-isolated full-text article extraction."""
 
 import logging
+import asyncio
 
 import trafilatura
+import httpx
+
+from app.ingest.http import download_document
 
 
 logger = logging.getLogger(__name__)
 
 MIN_EXTRACTED_TEXT_CHARS = 200
+
+
+def download_article(url):
+    async def download():
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5),
+                                     headers={'User-Agent': 'NewsBriefing/1.0 RSS reader'}) as client:
+            return await download_document(client, url)
+    return asyncio.run(download())
 
 
 def extract_full_text(url: str) -> tuple[str | None, bool]:
@@ -17,7 +29,7 @@ def extract_full_text(url: str) -> tuple[str | None, bool]:
     Network, parsing, and extraction failures are contained at this boundary.
     """
     try:
-        downloaded = trafilatura.fetch_url(url)
+        downloaded = download_article(url)
         if not downloaded:
             logger.warning("Could not download article text from %s", url)
             return None, False

@@ -7,7 +7,7 @@ concise summaries of worldwide English-language news, with account-saved
 preferences, broad category filtering, detailed-interest prioritization, and
 event groups with publisher source tabs. Free news sources are prioritized.
 The current implementation remains a local, single-user news aggregator. It
-collects stories from eight curated RSS feeds, extracts article text, and uses
+collects stories from 18 curated RSS feeds, extracts article text on demand, and uses
 configurable hosted AI (Groq by default, Gemini alternative, optional local
 Ollama) to produce shared two-part summaries:
 
@@ -65,16 +65,21 @@ The system uses:
   tables without an ORM. `backend/app/db.py` opens named-row connections and
   initializes the selected schema and seed rows idempotently. The PostgreSQL
   tables live in the private `news` schema.
-- Sources: eight curated RSS feeds parsed with `feedparser`.
-  `backend/app/ingest/rss.py` verifies the feeds and ingests entries only from
-  enabled feeds in the user's selected categories. It keeps entries published
-  within a rolling 48-hour window and relies on the unique article URL
-  constraint for deduplication.
-  The live feed verification command is
-  `.venv/bin/python -m app.ingest.rss`, run from `backend/`.
-- Extraction: `backend/app/ingest/extract.py` uses `trafilatura` and returns an
-  explicit success flag. The pipeline persists successful text and selects the
-  RSS excerpt when extraction fails.
+- Sources: 18 reviewed RSS/Atom feeds from 12 publisher keys in
+  `backend/app/ingest/sources.json`. `collector.py` owns bounded concurrent HTTPX
+  retrieval independently of AI; `http.py` bounds downloads and parses bytes with
+  feedparser. `storage.py` publishes per source, persists validators/schedules/
+  health, protects pending work during retention, and records discovery provenance.
+  Collection remains selected-category-only before accounts/hosting. The normal
+  interval is 120 seconds plus jitter, checked every ten seconds, with per-source
+  backoff and publisher cooldowns. `identity.py` conservatively normalizes URLs.
+  `python -m app.ingest.manage verify`, `health`, and `observe` provide diagnostics.
+  The legacy `python -m app.ingest.rss` verification entry point now uses the bounded
+  transport. Live checks are separate from historical reports.
+- Extraction: `backend/app/ingest/extract.py` uses bounded HTTPX downloads with
+  destination/redirect checks and trafilatura extraction, returning an explicit
+  success flag. The pipeline persists successful text and uses the RSS excerpt
+  on failure. Full article text remains private pipeline input.
 - Summarization: `backend/app/summarize/service.py`, `providers.py`, and
   `settings.py` implement configurable Groq GPT-OSS 120B (default), Gemini
   3.5 Flash-Lite and optional Ollama llama3.1:8b through HTTPX streaming.
@@ -84,12 +89,15 @@ The system uses:
   charges against independent monthly summary/evaluation allowances. These
   count list prices even for free-tier calls and never opt into paid billing.
   `versions.py` archives published summaries; legacy output migrates idempotently.
-- Scheduling: `backend/app/scheduler.py` configures an immediate APScheduler
-  interval job inside the FastAPI lifespan. `POST /api/refresh` queues the same
-  pipeline through FastAPI background tasks, as does a successful preference
-  update. `AUTO_SUMMARY_LIMIT` defaults to zero. New headlines remain
-  `unrequested` until the reader requests a summary;
-  `run_requested_summaries()` drains queued work without refetching RSS.
+- Scheduling: FastAPI lifespan owns collection separately from APScheduler's
+  ten-second summary recovery and five-minute retention jobs. Preference/manual
+  refreshes make eligible sources due; retries/cooldowns cannot be bypassed.
+  `AUTO_SUMMARY_LIMIT=0` retains on-demand summaries. A positive limit applies once
+  per completed source sweep to its newest inserted stories. Summary workers
+  close read transactions before network work and publish via short retried
+  transactions. Shutdown finishes in-flight work and leaves undispatched requests
+  durable. `COLLECTION_MODE=legacy` retains the old 30-minute coordinator for
+  rollback; do not run both modes on one database.
 - REST API: FastAPI exposes unrequested/pending/completed/failed headline lists,
   completed details, per-article summary requests, feed categories,
   single-user preferences, and manual refresh under `/api`. Pydantic response
@@ -98,14 +106,18 @@ The system uses:
   Completed summaries are reused; public `regenerate=true` returns 403.
   Operator regeneration is queued through `python -m app.summarize.manage`.
   Detail responses include `summary_version_id` for future feedback attribution.
-  Lists prioritize completed summaries, then publication time descending with
-  undated articles last and descending ID as a tiebreaker, before applying limits.
+  List `sort=legacy` (default) retains completed-first order for compatibility;
+  `sort=recent` uses publication order; the web uses `sort=briefing` for recency
+  bands, deterministic topic/team matching, and publisher diversification.
+  Category/search constraints precede ranking and limits. Secondary feed-category
+  discoveries also count for category inclusion; primary display metadata stays.
+  Internal excerpts, membership, and publisher keys are never returned.
 - Frontend: React Router provides preference-gated onboarding, a
   category-filtered headline feed, and summary detail routes. Vite reads the API
   origin from `VITE_API_BASE`; the feed polls every five seconds while empty or
   while any visible summary is pending, and every fifteen seconds otherwise.
   Existing cards retain their order during a feed visit; a new visit, reload or
-  search adopts the API's summarized-first ordering. New arrivals append below.
+  search adopts fresh briefing ranking. New arrivals append below.
   App-local view state preserves feed search and an article-relative scroll
   position across summary navigation; full reload clears that view state.
   Live card-height changes anchor the first visible headline while idle, with
@@ -125,11 +137,11 @@ The system uses:
 
 The implemented data flow is:
 
-`RSS ingest -> on-demand extraction -> configurable AI -> SQLite or PostgreSQL -> REST API -> React UI`
+`Independent RSS collection -> stored headlines -> category/interest-ranked REST feed -> requested extraction/AI -> saved summary/version`
 
 Important invariants:
 
-- Article URLs are the ingestion deduplication key.
+- Original article URLs remain unique; conservative canonical keys deduplicate new tracking variants while discovery records preserve provenance.
 - Summaries use literal `===FACTS===` and `===IMPACT===` markers.
 - Extracted full article text is pipeline input only and must never be returned by the API.
 - Feed/list responses omit summary text; article detail responses include it.
@@ -138,6 +150,95 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Independent article collection and preference ranking (2026-10-26)
+
+Implemented the user-authorized collection plan in the existing stack: independent
+bounded RSS retrieval, per-source transactions, conditional caching, durable due
+state/backoff, origin cooldowns, cancellation/restart recovery, conservative URL
+identity, multi-feed provenance, and pending-summary retention protection. The
+catalog expands from eight to 18 live-checked feeds (12 publisher keys). An ABC
+candidate returned 404 and was excluded. All 18 feeds parsed successfully and
+one sampled article per feed yielded usable extraction. This does not establish
+ongoing availability, complete geographic coverage, or broad extraction quality.
+
+The web now requests briefing ranking: recent bands, title/excerpt topic aliases
+and full team matches, then soft publisher diversification. Categories/search
+remain strict; unmatched category stories remain eligible. Legacy API ordering
+is preserved without `sort`; `sort=recent` is also available. Ranking considers
+eligible candidates before the 50-result limit, and the existing in-visit card
+order, scroll restoration, summary typing/read behavior, and source links remain.
+Onboarding copy now describes active preference ranking. There are no accounts,
+event groups, push feeds, news APIs, hosting, or new AI calls for ranking.
+
+Schema initialization adds feed metadata, canonical/discovery fields, source
+state/runs, and discovery tables idempotently on both databases. Legacy collisions
+preserve rows and published/read state. Reset clears validators along with article
+rows, avoiding an empty local database repeatedly receiving 304. Retention keeps
+pending requests past 48 hours until terminal state. Summary publication retries
+only database work; extraction/model calls are not repeated by a write retry.
+Article downloading also uses the bounded transport so expanded sources cannot
+silently redirect extraction to private/local destinations.
+
+Verification is recorded in the active plan and README commands. The short live
+observation used only `.run/collection-observation.db`: 337 unique articles,
+three successful source sweeps, 39 full responses and 15 conditional 304 responses,
+zero AI attempts, all articles unrequested. Category membership counts overlap:
+Business 46/3 publishers, Science 44/4, Sports 119/3, Tech 28/3, World 106/5.
+The final sweep's 18 measured fetch-to-commit durations ranged up to 0.42 seconds;
+36 earlier runs have unknown commit timing. These are not source-to-feed latency:
+publisher availability and actual live browser arrival were not measured.
+
+Automated verification: `.venv/bin/python -m unittest discover -s tests -q`
+passes 131 discovered tests with seven opt-in PostgreSQL skips; those seven
+PostgreSQL checks also pass separately using connection-local temporary tables
+and the configured connection supplied privately. Python compilation passes.
+The new checks cover real local HTTP streaming/redirect/cache behavior, API
+visibility, occupied AI workers, bounded concurrency, migration preservation,
+rollback, reset/refill, retention, shutdown/restart, ranking and a 10,000-candidate
+ranking fixture. The final shutdown-rerun and short AI-alias corrections passed
+their targeted checks after the full suite.
+
+All 48 frontend component tests passed; the final onboarding notice change
+initially exposed its old text assertion, which was updated, and all ten focused
+Onboarding/App checks pass. The final production build passes (36 modules).
+All four Chrome E2E checks passed on isolated ports 18000/15173; the final
+onboarding/full-flow rerun also passes. Mobile feed and onboarding screenshots
+were visually inspected. `tests/test_reset_feed.sh` passes with its isolated
+fixture updated to include the catalog dependency. Documentation links and
+`git diff --check` pass. Dependencies and CI workflow are unchanged.
+
+Both bounded live observation runs, verification commands, test servers, and
+workers exited. Process inspection finds no observation, E2E server, test Chrome,
+or reset-test process remaining; ports 18000/15173 are closed. Existing user
+listeners on 8000/5173 remain. PostgreSQL test connections close and discard their
+temporary tables. No long-running agent-owned process is left behind.
+
+In progress: the required seven-day observation and reviewed geographic coverage
+assessment. Keep `docs/plan_article_pipeline.md` active; do not mark its full
+acceptance complete or delete it based on short-run results. A resumable,
+isolated observation command is documented in README. No observation process
+is intended to remain running after this task. No real article/preference reset,
+live AI call, dependency change, commit, push, or public deployment is part of
+this implementation.
+
+### Article collection revamp planned (2026-10-26)
+
+At the user's request, `docs/plan_article_pipeline.md` defines a proposed staged
+revamp: bounded concurrent RSS retrieval, independent collection/summary work,
+persisted source schedules and health, incremental publication, conservative
+article identity, broader verified coverage, and later preference ranking.
+It addresses database contention, retention/request races, conditional-cache
+reset behavior, the 50-result visibility limit, measurement, rollout/rollback,
+and explicit gates for optional push/API acquisition and later roadmap phases.
+The product roadmap links to this focused implementation plan.
+
+Done: planning documentation only. No pipeline, schema, configuration, data,
+or runtime behavior has changed. Next: review the proposed scope and implement
+a requested milestone. Verification: repository/code cross-check, primary HTTPX,
+HTTP, and WebSub references, local documentation links, and `git diff --check`.
+No application tests, live feed/AI calls, database writes, or long-running
+processes were required or started for this documentation change.
 
 ### Completed-plan cleanup rule added (2026-10-25)
 

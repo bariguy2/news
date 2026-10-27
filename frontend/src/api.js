@@ -32,7 +32,7 @@ export function getCategories() {
 
 
 export function getArticles(categories = [], search = '') {
-  const query = new URLSearchParams({ limit: '50' })
+  const query = new URLSearchParams({ limit: '50', sort: 'briefing' })
   if (categories.length > 0) {
     query.set('category', categories.join(','))
   }

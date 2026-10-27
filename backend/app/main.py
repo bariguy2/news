@@ -1,16 +1,18 @@
 """FastAPI application entry point."""
 
 from contextlib import asynccontextmanager
+import asyncio
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import FRONTEND_ORIGIN
+from app.config import FRONTEND_ORIGIN, COLLECTION_MODE
+from app.ingest.collector import Collector
 from app.db import init_db
 from app.routes.admin import router as admin_router
 from app.routes.articles import router as articles_router
 from app.routes.preferences import router as preferences_router
-from app.scheduler import create_scheduler
+from app.scheduler import create_scheduler, stop_summary_dispatch
 
 
 @asynccontextmanager
@@ -20,10 +22,16 @@ async def lifespan(app: FastAPI):
     scheduler = create_scheduler()
     scheduler.start()
     app.state.scheduler = scheduler
+    collector = Collector() if COLLECTION_MODE == 'resilient' else None
     try:
+        if collector:
+            await collector.start()
         yield
     finally:
-        scheduler.shutdown()
+        stop_summary_dispatch()
+        if collector:
+            await collector.stop()
+        await asyncio.to_thread(scheduler.shutdown)
 
 
 app = FastAPI(title="News Aggregator API", lifespan=lifespan)

@@ -111,8 +111,8 @@ function Onboarding({ onComplete }) {
                 </label>
               ))}
             </fieldset> : step === 2 ? <>
-              <p className="interest-notice">Your detailed interests will be saved for future topic filtering.
-                For now, your briefing includes all news in your selected categories.</p>
+              <p className="interest-notice">Your interests help prioritize recent stories.
+                Your briefing still includes other news from your selected categories.</p>
               <FocusedInterests categories={selected} interests={interests} onChange={setInterests} disabled={saving} />
             </> : <>
               <p className="interest-notice">These preferences guide newly generated summaries.
