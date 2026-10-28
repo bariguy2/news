@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getArticles, getPreferences, requestSummary, markArticleRead, getArticleProgress } from '../api.js'
+import { getArticles, getPreferences, requestSummary, markArticleRead, markOriginalOpened, getArticleProgress } from '../api.js'
 import Feed, { EMPTY_FEED_POLL_MS, POPULATED_FEED_POLL_MS } from './Feed.jsx'
 
 
@@ -10,6 +10,7 @@ vi.mock('../api.js', () => ({
   getPreferences: vi.fn(),
   requestSummary: vi.fn(),
   markArticleRead: vi.fn(),
+  markOriginalOpened: vi.fn(),
   getArticleProgress: vi.fn(async () => ({ stage: 'queued', percentage: 0, elapsed_seconds: 0, estimated: true })),
 }))
 
@@ -17,6 +18,7 @@ vi.mock('../api.js', () => ({
 describe('feed polling', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    markOriginalOpened.mockReset().mockResolvedValue({ original_opened_at: '2026-10-27T12:00:00Z' })
     getArticleProgress.mockReset().mockResolvedValue({ stage: 'queued', percentage: 0, elapsed_seconds: 0, estimated: true })
     getPreferences.mockResolvedValue({
       onboarded: true,
@@ -75,6 +77,33 @@ describe('feed polling', () => {
       await vi.runOnlyPendingTimersAsync()
     })
     expect(getArticles).toHaveBeenCalledTimes(3)
+  })
+
+  it('explains an empty feed restricted by saved detailed interests and keeps polling', async () => {
+    getPreferences.mockResolvedValue({ onboarded: true, selected_categories: ['Sports'],
+      focused_interests: { Sports: { topics: ['Basketball'], teams: { Basketball: ['Toronto Raptors'] } } } })
+    getArticles.mockReset().mockResolvedValue([])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'No stories match your interests yet' })).toBeVisible()
+    expect(screen.getByText(/New matching stories will appear here/)).toBeVisible()
+    await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
+    expect(getArticles).toHaveBeenCalledTimes(2)
+  })
+
+  it('renders topic and team tags on both untouched and completed cards', async () => {
+    const tags = [{ kind: 'topic', label: 'Basketball', parent: null },
+      { kind: 'team', label: 'Toronto Raptors', parent: 'Basketball' }]
+    getArticles.mockReset().mockResolvedValue(['unrequested', 'done'].map((status, index) => ({
+      id: index + 1, title: `Raptors story ${index}`, source: 'Sports Source', category: 'Sports',
+      published_at: null, url: `https://example.com/${index}`, summary_status: status, subcategory_tags: tags,
+    })))
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getAllByText('Toronto Raptors')).toHaveLength(2)
+    expect(screen.getAllByText('Basketball')).toHaveLength(2)
+    expect(screen.getAllByRole('list', { name: 'Article topics and teams' })).toHaveLength(2)
+    expect(screen.getByRole('link', { name: 'Open summary: Raptors story 1' })).toHaveAttribute('href', '/article/2')
   })
 
   it('shows a pending headline, then opens its summary once a poll reports done', async () => {
@@ -195,9 +224,12 @@ describe('feed polling', () => {
       fireEvent.click(source, { ctrlKey: true })
     })
     expect(markArticleRead).not.toHaveBeenCalled()
+    expect(markOriginalOpened).toHaveBeenCalledExactlyOnceWith(article.id)
+    expect(screen.getByText('Original opened', { exact: true })).toBeVisible()
     expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
     await act(async () => { await vi.advanceTimersByTimeAsync(POPULATED_FEED_POLL_MS) })
     expect(markArticleRead).not.toHaveBeenCalled()
+    expect(screen.getByText('Original opened', { exact: true })).toBeVisible()
     expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
     expect(source.closest('.story-card')).not.toHaveClass('story-card-read')
   })
@@ -205,10 +237,12 @@ describe('feed polling', () => {
   it('shows Summary read only for completed summaries, even with legacy read timestamps', async () => {
     const legacy = { id: 31, title: 'Original opened earlier', source: 'Tech Source', category: 'Tech',
       published_at: null, url: 'https://example.com/legacy', summary_status: 'unrequested', read_at: '2026-10-09T12:00:00Z' }
-    getArticles.mockReset().mockResolvedValue([legacy, { ...legacy, id: 32, title: 'A read summary', summary_status: 'done' }])
+    getArticles.mockReset().mockResolvedValue([legacy, { ...legacy, id: 32, title: 'A read summary', summary_status: 'done',
+      original_opened_at: '2026-10-27T12:00:00Z' }])
     render(<MemoryRouter><Feed /></MemoryRouter>)
     await act(async () => {})
     expect(screen.getAllByText('Summary read', { exact: true })).toHaveLength(1)
+    expect(screen.getByText('Original opened', { exact: true })).toBeVisible()
     expect(screen.getByRole('link', { name: 'Open summary: A read summary' })).toHaveClass('story-card-read')
     expect(screen.getByRole('heading', { name: legacy.title }).closest('.story-card')).not.toHaveClass('story-card-read')
     expect(markArticleRead).not.toHaveBeenCalled()

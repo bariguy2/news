@@ -1,4 +1,4 @@
-// Reader-facing choices, kept separate from the current RSS category filters.
+// Reader-facing choices; backend/app/interests.py defines source-text matching aliases.
 export const TOPICS = {
   Business: { label: 'Industries', options: ['Finance & banking', 'Technology', 'Healthcare', 'Energy', 'Real estate', 'Retail & consumer goods', 'Automotive', 'Media & entertainment'] },
   Sports: { label: 'Sports', options: ['Basketball', 'Soccer', 'American football', 'Baseball', 'Ice hockey', 'Tennis', 'Motorsport', 'Golf'] },

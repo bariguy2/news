@@ -23,10 +23,12 @@ CREATE TABLE IF NOT EXISTS news.articles (
     summary_facts TEXT,
     summary_impact TEXT,
     summary_status TEXT NOT NULL DEFAULT 'pending', -- unrequested|pending|done|failed
+    original_opened_at TEXT,
     read_at TEXT
 );
 
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS read_at TEXT;
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS original_opened_at TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_articles_published ON news.articles(published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_articles_category ON news.articles(category);

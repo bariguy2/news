@@ -113,6 +113,8 @@ def init_db() -> None:
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(articles)")}
             if "read_at" not in columns:
                 conn.execute("ALTER TABLE articles ADD COLUMN read_at TEXT")
+            if "original_opened_at" not in columns:
+                conn.execute("ALTER TABLE articles ADD COLUMN original_opened_at TEXT")
             if "summary_version_id" not in columns:
                 conn.execute("ALTER TABLE articles ADD COLUMN summary_version_id TEXT")
             preference_columns = {row["name"] for row in conn.execute("PRAGMA table_info(preferences)")}

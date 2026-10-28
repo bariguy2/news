@@ -119,7 +119,7 @@ class ApiTests(unittest.TestCase):
         articles = response.json()
         self.assertEqual([business_id, tech_id, world_id, unrequested_id, failed_id, pending_id], [item["id"] for item in articles])
         self.assertEqual(
-            {"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at"},
+            {"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at", "original_opened_at", "subcategory_tags"},
             set(articles[0]),
         )
         self.assertEqual(["done", "done", "done", "unrequested", "failed", "pending"], [item["summary_status"] for item in articles])
@@ -164,7 +164,7 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/api/articles", params={"q": "quantum", "category": "Tech"})
         self.assertEqual(5, len(response.json()))
         for row in response.json():
-            self.assertEqual({"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at"}, set(row))
+            self.assertEqual({"id", "title", "source", "category", "published_at", "url", "summary_status", "read_at", "original_opened_at", "subcategory_tags"}, set(row))
         self.assertEqual([], self.client.get("/api/articles", params={"q": "Private extracted"}).json())
         self.assertEqual([], self.client.get("/api/articles", params={"q": "' OR 1=1 --"}).json())
         self.assertEqual(7, len(self.client.get("/api/articles", params={"q": "  "}).json()))
@@ -199,7 +199,9 @@ class ApiTests(unittest.TestCase):
                 "summary_facts",
                 "summary_impact",
                 "read_at",
+                "original_opened_at",
                 "summary_version_id",
+                "subcategory_tags",
             },
             set(article),
         )
@@ -265,10 +267,39 @@ class ApiTests(unittest.TestCase):
             db.init_db()
             row = next(row for row in self.client.get('/api/articles', params={'q': status}).json() if row['id'] == article_id)
             self.assertEqual(timestamp, row['read_at'])
+            self.assertIsNone(row['original_opened_at'])
             self.assertEqual(status, row['summary_status'])
             if status == 'done':
                 self.assertEqual(timestamp, self.client.get(f'/api/articles/{article_id}').json()['read_at'])
         self.assertEqual(404, self.client.post('/api/articles/999999/read').status_code)
+
+    def test_original_opens_persist_independently_without_requesting_summaries(self) -> None:
+        with patch('app.routes.articles.run_requested_summaries') as run_summaries:
+            for status in ('unrequested', 'pending', 'failed', 'done'):
+                with self.subTest(status=status):
+                    article_id = self.insert_article(f'original-{status}', category='Tech', published_at=None, status=status)
+                    initial = next(row for row in self.client.get('/api/articles').json() if row['id'] == article_id)
+                    self.assertIsNone(initial['original_opened_at'])
+                    response = self.client.post(f'/api/articles/{article_id}/original-opened')
+                    self.assertEqual(200, response.status_code)
+                    self.assertEqual({'original_opened_at'}, set(response.json()))
+                    timestamp = response.json()['original_opened_at']
+                    self.assertTrue(timestamp.endswith('+00:00'))
+                    self.assertEqual(response.json(), self.client.post(f'/api/articles/{article_id}/original-opened').json())
+                    db.init_db()
+                    row = next(row for row in self.client.get('/api/articles').json() if row['id'] == article_id)
+                    self.assertEqual(timestamp, row['original_opened_at'])
+                    self.assertIsNone(row['read_at'])
+                    self.assertEqual(status, row['summary_status'])
+                    if status == 'done':
+                        detail = self.client.get(f'/api/articles/{article_id}').json()
+                        self.assertEqual(timestamp, detail['original_opened_at'])
+                        self.assertIsNone(detail['read_at'])
+                    self.client.post(f'/api/articles/{article_id}/read')
+                    after_read = self.client.post(f'/api/articles/{article_id}/original-opened').json()
+                    self.assertEqual(timestamp, after_read['original_opened_at'])
+            self.assertEqual(404, self.client.post('/api/articles/999999/original-opened').status_code)
+            run_summaries.assert_not_called()
 
     def test_article_progress_endpoint_preserves_privacy_and_authoritative_status(self) -> None:
         import app.summary_progress as progress_module
@@ -429,8 +460,9 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(422, invalid.status_code)
 
-    def test_focused_interests_round_trip_and_do_not_filter_articles(self) -> None:
-        article_id = self.insert_article('general-business', category='Business', published_at=None)
+    def test_focused_interests_round_trip_and_filter_articles(self) -> None:
+        article_id = self.insert_article('banking', category='Business', published_at=None)
+        self.insert_article('unrelated-business', category='Business', published_at=None)
         interests = {
             'Business': {'topics': [' Finance & banking ', 'Energy', 'Energy'], 'teams': {}},
             'Sports': {'topics': ['Basketball'], 'teams': {'Basketball': [' Toronto Raptors ', 'Toronto Raptors']}},
@@ -453,6 +485,85 @@ class ApiTests(unittest.TestCase):
         with patch('app.routes.preferences.run_pipeline'):
             cleared = self.client.post('/api/preferences', json={'selected_categories': ['Tech']})
         self.assertEqual({}, cleared.json()['focused_interests'])
+
+    def save_interests(self, interests, categories=None):
+        with patch('app.routes.preferences.run_pipeline'):
+            response = self.client.post('/api/preferences', json={
+                'selected_categories': categories or list(interests), 'focused_interests': interests,
+            })
+        self.assertEqual(200, response.status_code)
+
+    def test_focused_feed_all_categories_before_limit_and_search(self):
+        cases = [
+            ('Business', 'Finance & banking', 'Central bank cuts interest rates', 'Oil production rises'),
+            ('Sports', 'Basketball', 'Raptors beat Celtics in overtime', 'Lakers win NBA game'),
+            ('Tech', 'Cybersecurity', 'Ransomware closes company offices', 'Nintendo announces new game'),
+            ('World', 'Europe', 'France announces an election', 'Japan announces an election'),
+            ('Science', 'Physics', 'CERN discovers a new particle', 'Vaccine trial begins'),
+        ]
+        interests = {category: {'topics': [topic], 'teams': {}} for category, topic, _, _ in cases}
+        interests['Sports']['teams'] = {'Basketball': ['Toronto Raptors']}
+        self.save_interests(interests)
+        matching = []
+        for index, (category, _, headline, unrelated) in enumerate(cases):
+            selected = self.insert_article(f'selected-{index}', category=category, published_at='2026-07-01',
+                                           status=('done', 'pending', 'unrequested', 'failed', 'done')[index])
+            # A newer completed article would consume LIMIT 1 if filtering ran too late.
+            other = self.insert_article(f'other-{index}', category=category, published_at='2026-07-03')
+            with db.get_conn() as conn:
+                conn.execute('UPDATE articles SET title = ? WHERE id = ?', (headline, selected))
+                conn.execute('UPDATE articles SET title = ? WHERE id = ?', (unrelated, other))
+            matching.append(selected)
+            with self.subTest(category=category):
+                for mode in ('legacy', 'recent', 'briefing'):
+                    with self.subTest(sort=mode):
+                        result = self.client.get('/api/articles', params={'category': category, 'limit': 1, 'sort': mode})
+                        self.assertEqual([selected], [row['id'] for row in result.json()])
+                        self.assertEqual([], self.client.get('/api/articles', params={'category': category, 'q': unrelated, 'sort': mode}).json())
+        rows = self.client.get('/api/articles').json()
+        self.assertCountEqual(matching, [row['id'] for row in rows])
+        self.assertEqual({'id', 'title', 'source', 'category', 'published_at', 'url', 'summary_status', 'read_at', 'original_opened_at', 'subcategory_tags'}, set(rows[0]))
+        db.init_db()
+        self.assertCountEqual(matching, [row['id'] for row in self.client.get('/api/articles').json()])
+
+    def test_source_text_matches_aliases_but_summary_and_private_text_do_not(self):
+        self.save_interests({'Sports': {'topics': ['Basketball'], 'teams': {'Basketball': ['Toronto Raptors']}}})
+        excerpt_match = self.insert_article('excerpt', category='Sports', published_at=None, status='unrequested')
+        unrelated = self.insert_article('other', category='Sports', published_at=None)
+        with db.get_conn() as conn:
+            conn.execute('UPDATE articles SET raw_excerpt = ? WHERE id = ?', ('<p>Raptors beat Boston.</p>', excerpt_match))
+            conn.execute('UPDATE articles SET summary_facts = ?, extracted_text = ?, source = ? WHERE id = ?',
+                         ('Toronto Raptors', 'Toronto Raptors', 'Toronto Raptors', unrelated))
+        self.assertEqual([excerpt_match], [row['id'] for row in self.client.get('/api/articles').json()])
+        self.save_interests({}, ['Sports'])
+        self.assertCountEqual([excerpt_match, unrelated], [row['id'] for row in self.client.get('/api/articles').json()])
+
+    def test_categories_without_details_stay_broad_and_multiple_interests_are_unioned(self):
+        self.save_interests({'Sports': {'topics': ['Basketball', 'Tennis'],
+                                       'teams': {'Basketball': ['Toronto Raptors']}}}, ['Sports', 'Tech'])
+        keep = [self.insert_article(slug, category=category, published_at=None)
+                for slug, category in [('Raptors', 'Sports'), ('Wimbledon', 'Sports'), ('general', 'Tech')]]
+        self.insert_article('Lakers', category='Sports', published_at=None)
+        self.insert_article('NHL', category='Sports', published_at=None)
+        self.assertCountEqual(keep, [row['id'] for row in self.client.get('/api/articles').json()])
+
+    def test_list_and_detail_expose_source_based_subcategory_tags_without_source_text(self):
+        article_id = self.insert_article('Raptors-beat-Celtics', category='Sports', published_at=None)
+        self.save_interests({'Sports': {'topics': ['Basketball'], 'teams': {'Basketball': ['Toronto Raptors']}}})
+        listing = self.client.get('/api/articles?category=Sports').json()[0]
+        detail = self.client.get(f'/api/articles/{article_id}').json()
+        expected = [
+            {'kind': 'topic', 'label': 'Basketball', 'parent': None},
+            {'kind': 'team', 'label': 'Toronto Raptors', 'parent': 'Basketball'},
+            {'kind': 'team', 'label': 'Boston Celtics', 'parent': 'Basketball'},
+        ]
+        self.assertEqual(expected, listing['subcategory_tags'])
+        self.assertEqual(expected, detail['subcategory_tags'])
+        for item in (listing, detail):
+            self.assertNotIn('raw_excerpt', item)
+            self.assertNotIn('extracted_text', item)
+        self.assertNotIn('summary_facts', listing)
+        self.assertEqual(expected, self.client.get(f'/api/articles/{article_id}').json()['subcategory_tags'])
 
     def test_invalid_focused_interests_never_save_or_start_pipeline(self) -> None:
         invalid = [

@@ -99,7 +99,7 @@ class DatabaseTests(unittest.TestCase):
         with sqlite3.connect(self.db_path, factory=db.ClosingConnection) as conn:
             conn.executescript(db.SCHEMA_PATH.read_text().replace(
                 "summary_status TEXT NOT NULL DEFAULT 'pending',", "summary_status TEXT NOT NULL DEFAULT 'pending'"
-            ).replace('    read_at TEXT\n', ''))
+            ).replace('    original_opened_at TEXT,\n', '').replace('    read_at TEXT\n', ''))
             conn.execute("INSERT INTO feeds (id, name, url, category) VALUES (99, 'Legacy', 'https://example.com/feed', 'Tech')")
             conn.execute("INSERT INTO articles (feed_id, url, title, source, category, fetched_at) VALUES (99, 'https://example.com/legacy', 'Legacy', 'Source', 'Tech', 'now')")
         db.init_db()
@@ -109,6 +109,23 @@ class DatabaseTests(unittest.TestCase):
         db.init_db()
         with db.get_conn() as conn:
             self.assertEqual(('Legacy', '2026-10-09T12:00:00+00:00'), tuple(conn.execute("SELECT title, read_at FROM articles").fetchone()))
+
+    def test_original_open_migration_preserves_existing_summary_reads_and_articles(self) -> None:
+        self.db_path.parent.mkdir(parents=True)
+        with sqlite3.connect(self.db_path, factory=db.ClosingConnection) as conn:
+            conn.executescript(db.SCHEMA_PATH.read_text().replace('    original_opened_at TEXT,\n', ''))
+            conn.execute("INSERT INTO feeds (id, name, url, category) VALUES (99, 'Legacy', 'https://example.com/feed', 'Tech')")
+            conn.execute("""INSERT INTO articles (feed_id, url, title, source, category, fetched_at, read_at)
+                VALUES (99, 'https://example.com/legacy', 'Legacy', 'Source', 'Tech', 'now', 'summary-time')""")
+        db.init_db()
+        with db.get_conn() as conn:
+            self.assertEqual(('Legacy', 'summary-time', None), tuple(conn.execute(
+                'SELECT title, read_at, original_opened_at FROM articles').fetchone()))
+            conn.execute("UPDATE articles SET original_opened_at = 'original-time'")
+        db.init_db()
+        with db.get_conn() as conn:
+            self.assertEqual(('Legacy', 'summary-time', 'original-time'), tuple(conn.execute(
+                'SELECT title, read_at, original_opened_at FROM articles').fetchone()))
 
     def test_legacy_preferences_migrate_without_resetting_onboarding(self) -> None:
         self.db_path.parent.mkdir(parents=True)
@@ -242,6 +259,7 @@ class PostgresDatabaseTests(unittest.TestCase):
         self.assertTrue(any("CREATE SCHEMA IF NOT EXISTS news" in query for query in queries))
         self.assertTrue(any("CREATE TABLE IF NOT EXISTS news.articles" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS read_at" in query for query in queries))
+        self.assertTrue(any("ADD COLUMN IF NOT EXISTS original_opened_at" in query for query in queries))
         self.assertEqual(9, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS focused_interests" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS summary_style" in query for query in queries))

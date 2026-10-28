@@ -4,6 +4,8 @@ import { getArticle, markArticleRead } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import SummaryContent from '../components/SummaryContent.jsx'
 import TypingPreview from '../components/TypingPreview.jsx'
+import ArticleTags from '../components/ArticleTags.jsx'
+import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 
 function SummarySections({ facts, impact }) {
   return <>
@@ -30,6 +32,10 @@ function Detail() {
   const [savingRead, setSavingRead] = useState(false)
   const [animateSummary, setAnimateSummary] = useState(false)
   const finishAnimation = useCallback(() => setAnimateSummary(false), [])
+  const handleOriginalOpened = useCallback((articleId, timestamp) => {
+    setArticle((previous) => previous?.id === articleId
+      ? { ...previous, original_opened_at: timestamp } : previous)
+  }, [])
   const currentId = useRef(id)
   currentId.current = id
   useLayoutEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }) }, [id])
@@ -111,6 +117,7 @@ function Detail() {
             <div className="detail-badges">
               <span className="category-badge">{article.category}</span>
               {article.read_at && <span className="read-badge">Summary read</span>}
+              {article.original_opened_at && <span className="read-badge original-opened-badge">Original opened</span>}
             </div>
             <div className="detail-byline">
               <span>{article.source}</span>
@@ -118,6 +125,7 @@ function Detail() {
               <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
             </div>
           </div>
+          <ArticleTags tags={article.subcategory_tags} />
           <h1>{article.title}</h1>
           {readError && <div role="alert"><p>{readError}</p>
             <button type="button" className="secondary-button" disabled={savingRead} onClick={retryRead}>Retry saving read status</button>
@@ -130,9 +138,9 @@ function Detail() {
         </TypingPreview> : <SummarySections facts={<SummaryContent text={article.summary_facts} />}
           impact={<SummaryContent text={article.summary_impact} />} />}
 
-        <a className="source-link" href={article.url} target="_blank" rel="noopener noreferrer">
+        <OriginalSourceLink key={`original-${id}`} article={article} onSaved={handleOriginalOpened} className="source-link">
           <span>Read full article at {article.source}</span> <span aria-hidden="true">↗</span>
-        </a>
+        </OriginalSourceLink>
       </article>
     </main>
   )

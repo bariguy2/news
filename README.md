@@ -195,12 +195,52 @@ removing a category clears its details, and removing a sport clears its teams.
 Only **Build my briefing** on the final screen saves and completes onboarding. A failed save keeps
 the choices available for retry.
 
-Detailed interests prioritize recent stories within selected categories. Matching
-uses article titles/excerpts, topic aliases, and full team names; it makes no AI
-calls and does not exclude every unmatched story. Custom interests use exact
-phrases and may miss synonyms. Broad categories remain the inclusion boundary. Existing users
+Detailed interests now **restrict the feed** within each selected category.
+Choose any matching topic/industry/region, or a sport; choosing teams narrows
+that sport to those teams. Multiple choices are alternatives, and a category
+without detailed choices stays broad. Existing saved choices take effect on
+the next feed request, without repeating onboarding or resetting articles. Existing users
 are not forced through onboarding again. Reloading an unfinished onboarding
 starts a fresh selection; there is no saved draft.
+
+Matching uses whole words/phrases and explicit aliases in headlines and RSS
+descriptions, including common team nicknames. It is a conservative text matcher,
+not semantic classification: stories can be missed when the source does not name
+the selected interest or a known alias. Custom teams match their full saved name;
+reports mentioning a selected team and its opponent can appear. Selecting a
+region matches the places named in the report, not the publisher's location.
+The filter runs before ranking and the result limit in all three sort modes,
+alongside keyword/category search. Secondary feed-category discoveries count
+for matching too; the original display category and attribution stay unchanged.
+It never uses AI-generated text or private extracted text as evidence of a match.
+No extra AI calls, database migration, new feeds, or ingestion changes are needed;
+the available RSS coverage can leave a narrow selection empty. The UI explains
+this state instead of filling it with unrelated news.
+
+Article cards and summary headers retain the main category badge and now show
+detected subcategory tags, such as **Basketball**, **Toronto Raptors**, or
+**Cybersecurity**. They describe matches in the headline/RSS description, not
+just the reader's selections: a Raptors–Celtics report can show both teams.
+Catalog tags work in broad category feeds too. The same matcher limitations
+apply, so unrecognized wording can leave an article with only its main category.
+
+The 25 suggested teams have locally stored published logos and primary colors.
+Tags use a color tint with dark readable text; logos have a reserved slot to
+avoid layout movement. Missing/custom logos fall back to initials while keeping
+the full team name. These are passive labels, and do not introduce nested links
+or new filtering controls. No external image request is made while reading.
+[Asset provenance](frontend/public/team-logos/README.md) and the
+[badge catalog](frontend/src/data/teamBadges.json) record sources and hashes.
+This is a narrow addition of team identification marks; article photos remain
+outside the current implementation.
+
+Article list/detail responses add `subcategory_tags`, an array such as
+`[{ "kind": "team", "label": "Toronto Raptors", "parent": "Basketball" }]`.
+Kind is `topic` or `team`. The parent identifies a team's sport; ordinary topics
+have a null parent. These
+are text metadata for any REST client; frontend presentation supplies the local
+logos/colors. Source descriptions, extracted text, and partial summaries remain
+private. Tags are computed on request without a schema migration or AI call.
 
 `GET` and `POST /api/preferences` now include optional `focused_interests`, a
 map from selected category to `{ "topics": [...], "teams": { "Basketball":
@@ -342,6 +382,18 @@ same database and is removed when its article is purged or the feed is reset.
 Earlier timestamps are preserved: previous source opens and summary opens were
 not recorded separately, so existing completed-article marks cannot be reliably
 reclassified. Incomplete cards never display the Summary read badge.
+
+Original-source links now record a separate **Original opened** badge, on both
+feed cards and summary details. Normal, keyboard, Ctrl/Cmd-click and middle-click
+opens save the first `original_opened_at` timestamp without changing `read_at`
+or requesting a summary. The badge means the external source was opened, not
+that its reading was completed. Saving happens without delaying the new tab;
+if it fails, the source stays usable and a separate save retry is offered.
+`POST /api/articles/{id}/original-opened` is idempotent and works for every
+summary state. List/detail responses include nullable `original_opened_at`;
+startup adds it to existing SQLite and PostgreSQL databases without resets.
+This shares the same single-user persistence and retention as summary reads.
+Earlier original opens were not captured separately and cannot be backfilled.
 
 Opening an unread summary plays the onboarding-style typing effect in both
 Facts and Analysis at the same time. Each section has its own duration.

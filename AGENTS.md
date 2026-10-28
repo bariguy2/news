@@ -4,7 +4,7 @@
 
 The approved product vision is an always-available website and mobile app for
 concise summaries of worldwide English-language news, with account-saved
-preferences, broad category filtering, detailed-interest prioritization, and
+preferences, broad category and detailed-interest filtering, and
 event groups with publisher source tabs. Free news sources are prioritized.
 The current implementation remains a local, single-user news aggregator. It
 collects stories from 18 curated RSS feeds, extracts article text on demand, and uses
@@ -17,10 +17,10 @@ Ollama) to produce shared two-part summaries:
 The web UI lets the user choose category interests, browse a filtered headline feed, open a summary detail view, and follow a link to the original article. The backend must remain a clean REST API so a future mobile client can reuse it.
 
 The expanded vision and proposed delivery phases are in `docs/plan_mvp.md`.
-Accounts, deployment, mobile delivery, interest prioritization, and event grouping
+Accounts, deployment, mobile delivery, and event grouping
 are now roadmap scope, but are not implemented or authorized for immediate build
 by the documentation update. Keep changes scoped to the requested phase; do not
-introduce speculative infrastructure. Images, custom model training, and combined
+introduce speculative infrastructure. Article photos, custom model training, and combined
 multi-source summaries remain outside the initial target; notifications are later.
 
 ## Authoritative plan
@@ -106,12 +106,16 @@ The system uses:
   Completed summaries are reused; public `regenerate=true` returns 403.
   Operator regeneration is queued through `python -m app.summarize.manage`.
   Detail responses include `summary_version_id` for future feedback attribution.
-  List `sort=legacy` (default) retains completed-first order for compatibility;
-  `sort=recent` uses publication order; the web uses `sort=briefing` for recency
-  bands, deterministic topic/team matching, and publisher diversification.
-  Category/search constraints precede ranking and limits. Secondary feed-category
-  discoveries also count for category inclusion; primary display metadata stays.
-  Internal excerpts, membership, and publisher keys are never returned.
+  List `sort=legacy` (default) retains completed-first order; `sort=recent` uses
+  publication order; the web uses `sort=briefing` for recency bands, interest
+  matching and publisher diversification. Saved detailed interests restrict
+  candidates in all modes before ranking/limits through `app/interests.py`.
+  Selected teams narrow their sport; choices are alternatives and categories
+  without details stay broad. Matching uses headline/visible RSS text only, with
+  explicit aliases (custom teams use full names), not semantic classification.
+  Secondary discovery categories count for inclusion and matching; primary
+  display metadata stays. List/detail `subcategory_tags` describe source mentions.
+  Internal excerpts, membership and publisher keys are never returned.
 - Frontend: React Router provides preference-gated onboarding, a
   category-filtered headline feed, and summary detail routes. Vite reads the API
   origin from `VITE_API_BASE`; the feed polls every five seconds while empty or
@@ -125,6 +129,11 @@ The system uses:
   Cards offer Summarize for untouched stories and Retry summary for failures.
   Original-source links leave summary read status untouched; completed cards
   display Summary read after the summary detail is opened.
+  Source links separately persist `original_opened_at` and display Original opened.
+  `components/ArticleTags.jsx` renders passive topic/team chips on all card states
+  and detail headers. The 25 suggested teams have local logos/published colors in
+  `public/team-logos/` and `src/data/teamBadges.json`. Color-tinted backgrounds use
+  readable ink text; fixed-size decorative logos fall back to initials/full labels.
   Vitest covers component behavior
   and Playwright exercises the complete flow in local Chrome against isolated
   real API data.
@@ -150,6 +159,170 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Independent original-source open indicators (2026-10-27)
+
+The user reported that cards show Summary read but no original-article read
+indicator, and authorized pushing the fix and running it locally. The previous
+source/read separation intentionally stopped writing `read_at` from external
+links but had no independent source-open state. This extension adds nullable
+`original_opened_at` to articles with idempotent SQLite/PostgreSQL startup
+migrations, and `POST /api/articles/{id}/original-opened` records the first open
+for any summary state. Both public list/detail responses include the timestamp.
+Source opens never change `read_at`, summary output, status, ranking or AI work.
+
+Feed cards and detail headers show Original opened independently of Summary
+read. The shared OriginalSourceLink retains ordinary new-tab navigation and
+records normal/keyboard/modified primary clicks and middle-clicks through a
+keepalive request. It coalesces repeat clicks, offers a save retry on failure,
+and ignores component updates after unmount. Feed merges saved timestamps over
+stale polling responses. Source-only visits retain first-open summary typing;
+only summary reads soften headlines. Historical source visits cannot be inferred
+and are not backfilled. This extends baseline steps 1, 7, 9 and 10 without
+accounts or changes to the collection/generation boundaries.
+
+Regression coverage now includes API privacy, both independent timestamps,
+all summary states, idempotency/reinitialization, legacy migration, optional
+PostgreSQL behavior, source-click variants/failures/retry/cleanup, stale polls,
+first-open typing after a source visit, and the real-API browser flow persisting
+both indicators after reload. Automated suites/E2E/build have not been run
+locally under the user's verification instruction; verification runs in GitHub CI.
+Python AST syntax checks pass for all five changed Python files and
+`git diff --check` passes. Both local services return HTTP 200; the live list
+includes `original_opened_at`, confirming startup migration on the configured
+database. No read-status test writes or AI requests were made against live data.
+The user explicitly requested leaving the updated app running: backend root
+PID 2236 (reloader 27076, worker 27036) and Vite PID 32044 are tracked with their
+children in ignored `.run/windows-dev.json`, listening on 8000/5173. No pre-existing
+server was stopped. No test process was started, and no database reset is involved.
+
+The initial pushed CI run 40586047017 passes backend/build but catches duplicate
+React sibling keys between TypingPreview and OriginalSourceLink in Detail.
+This prevented correct typing cleanup in two existing unit checks. The source
+link now uses a distinct `original-` key while retaining remounts on article
+navigation. No tests were disabled or loosened.
+
+Verified: CI run 40586346352 on 0b766cd passes Backend tests (27s), Frontend
+tests (14s), Production build (13s), and all 11 Chrome E2E tests (job 47s).
+The browser flow proves independent original/summary badges and persistence
+after reload against isolated real API data. Its 390px screenshot was downloaded
+to ignored `.run/original-open-ci` and visually checked: source-only, summary-only
+and both badges wrap cleanly, and source-only headlines retain unread styling.
+No local automated suites/build were run. The CI watcher exited normally;
+only the user-requested development services remain running. This final
+verification note changes documentation only; application code matches that run.
+
+### Other-device frontend work rebased onto concurrent collection main (2026-10-27)
+
+The user requested synchronizing both the current branch and main after work
+on another device. Local checkout 7a68b18 had no uncommitted changes. Remote
+chunny22/frontend 21ec244 adds strict saved-interest filtering and branded
+article tags; origin/main 8d412a3 includes the independent collection/ranking
+revamp and preceding housekeeping. Local recovery branch
+codex/chunny22-frontend-before-rebase-2026-10-27 retains the original 21ec244.
+
+Conflict resolution retains the newer explicit strict-filter decision and
+topic/team badges alongside main's independent collector, canonical discovery
+membership, sort modes and publisher ranking. Detailed-interest matching runs
+before ranking/limits in every mode. Only requested category memberships can
+qualify a cross-category article; an unrelated primary category cannot bypass
+a selected secondary-category filter. Primary display metadata is retained.
+All internal excerpt, membership and publisher fields remain private. Onboarding
+describes strict filtering; README/roadmap record both behaviors and both status
+histories are retained. No schema, collector, provider or credential changes
+were introduced by the conflict resolution.
+
+Added CI regression coverage for strict matching before limits in all sort
+modes, secondary-category filtering, unchanged primary attribution and privacy,
+and broad inclusion when detailed choices are empty. Per the user's newer
+other-device instruction, local test suites/E2E/build are deferred to GitHub CI;
+local verification is static review, Python syntax and diff checks. No dev
+listeners were running before this work, no service was started or stopped,
+and no database, live feed or AI call is used for local verification. Combined
+CI verification is pending the user-authorized remote update; do not treat
+earlier individual-branch test results as combined verification.
+
+### Article subcategory tags and team branding (2026-10-27)
+
+The user requested subcategory indicators alongside existing broad category
+badges, including a team's name, logo and color. Feed cards in every summary
+state and summary detail headers now share `ArticleTags`. The API adds typed
+`subcategory_tags` with topic/team kind, canonical label and optional parent
+sport. Recognition uses the headline and visible RSS description, including all
+catalog teams mentioned (opponents too), independent of saved selections. Saved
+custom topics/teams are recognized by their full names. Preferences alone and
+generated summaries never create badges; source text stays private. No schema
+migration, extraction or model call is involved. Alias matching remains a limited
+text heuristic and can miss shorthand or include incidental explicit mentions.
+
+All 25 suggested teams have unmodified published logos saved locally. ESPN team
+metadata supplies primary colors and most logos; the four motorsport marks come
+from the current official Formula 1 team profiles. The manifest records source
+URLs, local paths and SHA-256 digests; the asset README documents provenance.
+No external image requests are needed at runtime. Chips use brand-color tints
+with dark text, reserve decorative image space, wrap long names, and fall back
+to neutral initials/full labels if a logo is unavailable. They are passive labels
+inside existing card targets. This explicitly approved team-logo exception does
+not add article photos/thumbnails or other deferred product scope.
+
+Implementation is ready; CI verification is pending. Added/updated regression
+coverage for source-only classification, inferred sport/team labels, list/detail
+metadata and privacy, catalog asset integrity, text/image fallback and rendering
+on feed/detail, plus responsive/logo-failure browser cases. The real-API browser
+flow also checks category tags and the local Raptors logo. Per user instruction,
+no backend/frontend suites, Chrome E2E or Vite build were run locally for this
+change. The earlier backend results below predate these badge changes. Static
+review and `git diff --check` are the local checks. Asset-import requests completed;
+no app or browser server was started, and no real news/preferences were changed.
+The user authorized committing and pushing this addition together with the
+preceding filtering work on `chunny22/frontend`; CI verification remains pending.
+
+After the machine interruption, a static recheck confirmed the API, shared
+component, feed/detail integration, documentation and CI regression files were
+saved. All 25 logo files match their manifest SHA-256 digests and were visually
+inspected with transparency preserved; a fresh Raptors download matches the
+saved asset. `git diff --check` passes. No application code correction was
+needed, and runtime/CI verification remains pending under the user instruction.
+
+### Strict detailed-interest feed filtering (2026-10-27)
+
+The user reported unrelated teams/topics after onboarding and explicitly chose
+showing only selected interests across every category, superseding the roadmap's
+prioritization-only decision. The backend previously saved these choices without
+using them. `app/interests.py` now supplies source-text aliases for all onboarding
+topics and catalog teams; `GET /api/articles` applies saved choices before its
+limit, together with existing category/search filters and ordering. Teams narrow
+their parent sport; multiple selections are alternatives and broad choices remain
+available by leaving a category's details empty. A report about a selected team
+and its opponent still matches. No model call, extraction, ingestion, schema or
+data reset is involved; raw RSS descriptions stay private in list responses.
+
+Onboarding explains the filter, and empty focused feeds explain that no matching
+stories are available while continuing to poll. Existing preferences take effect
+on the next request. Matching is conservative whole-word/phrase matching with a
+finite alias catalog, not semantic relevance classification. Custom teams require
+their full saved name; missing aliases/source descriptions can cause false negatives,
+and an incidental explicit mention can match. Broader acquisition remains separate.
+
+Implementation is finished; verification of the current changes remains pending
+in GitHub CI. Regression cases cover all categories, selected-team
+narrowing, aliases, category/search/limit/privacy behavior, persistence and clearing,
+plus the updated onboarding explanation and focused empty state. The real-API
+Chrome fixture now includes relevant and unrelated stories for all five categories;
+the existing flow and five new cases exercise the saved filtering contract.
+
+Before the user's instruction to defer local suites to CI, backend
+`.venv/Scripts/python.exe -m unittest discover -s tests -q` ran 107 tests:
+103 passed and four opt-in PostgreSQL checks skipped. Compileall passed. Seven
+matcher tests also passed separately. No further suites were run after that
+instruction: frontend tests, Vite production build, and Chrome E2E remain for CI.
+Static diff review and `git diff --check` passed. Locked dependencies were installed
+with bundled Python 3.12.14/Node 24.22.1; download helpers/caches remain ignored
+under `.run/`, without changing either dependency lock. No live feeds/models,
+application data writes, database reset, browser or app server was used. All
+task-owned installers and test processes exited; isolated ports were verified
+unused. The user subsequently authorized committing and pushing this work together
+with the subcategory badges on `chunny22/frontend`.
 
 ### Article collection plan closed after scope reduction (2026-10-27)
 
@@ -2160,6 +2333,16 @@ passes; this warning does not affect application runtime.
 
 Do not claim a planned component exists. As files and features are added, replace planned descriptions in this document with verified commands, paths, behavior, and status.
 
+## Verification workflow — user instruction (2026-10-27)
+
+Do not run backend tests, frontend tests, Chrome E2E, or Vite production builds
+locally. The user explicitly delegates these suites to the existing GitHub CI
+jobs. Continue to write/update useful regression coverage, review changes
+statically, and run `git diff --check`. Record CI results when available and
+label verification as pending until then; never imply an unrun suite passed.
+This supersedes older instructions below and historical entries requesting
+local execution. Run a local suite only if the user explicitly requests it again.
+
 ## How to work in this codebase
 
 1. Read `docs/plan_mvp.md` and identify the exact step and acceptance criteria being implemented.
@@ -2168,7 +2351,7 @@ Do not claim a planned component exists. As files and features are added, replac
 4. Preserve the intended simple seams: plain SQLite access, a client-neutral REST API, and an isolated summarizer/model configuration.
 5. Handle external failures explicitly. RSS, article extraction, and AI providers are unreliable boundaries and should fail without taking down the pipeline.
 6. Add focused automated tests with each behavior wherever practical. Do not defer all testing until the end of the plan.
-7. Run the relevant tests and perform the integration or manual checks required by the plan before updating status.
+7. Follow the verification workflow above: use GitHub CI for automated suites and record pending versus verified results accurately.
 8. Document verified setup, run, test, lint, and migration commands here as they become real. Never present an untested command as known-working.
 
 ## MANDATORY: terminate and verify every started process
@@ -2199,9 +2382,9 @@ For every process started by an agent:
 For every feature or plan step:
 
 1. Translate the relevant requirements and `docs/plan_mvp.md` verification items into explicit checks.
-2. Write or update automated tests appropriate to the changed layer and run them successfully.
-3. Run existing relevant tests to detect regressions.
-4. Exercise the real integration or UI flow where mocks cannot prove the feature works.
+2. Write or update automated tests appropriate to the changed layer; their execution belongs in GitHub CI.
+3. Use the existing CI jobs to detect regressions; do not repeat those suites locally.
+4. Cover the real integration or UI flow in CI where mocks cannot prove the feature works.
 5. Check observable results, not only process exit codes: inspect API response shapes, database rows, logs, UI state, outbound links, and persisted behavior as applicable.
 6. Exercise important failure and restart paths called out by the plan.
 7. Record what was run and its result in the work handoff. If a required check cannot run, state that clearly and leave the work in progress; do not mark it complete.

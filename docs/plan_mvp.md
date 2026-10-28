@@ -36,9 +36,12 @@ Preserve the existing two-part summary format:
   interpretation from established facts and preserving uncertainty.
 
 Accounts must save onboarding preferences across devices. Broad categories
-define the feed's inclusion boundary; detailed topics and teams prioritize
-stories within those categories rather than excluding every nonmatching story.
-Users should still see a substantial, varied selection after filtering. Preserve
+define the feed's outer inclusion boundary; detailed topics and teams further
+restrict stories within those categories. On 2026-10-27, the user explicitly chose
+strict subcategory filtering over prioritizing matches while keeping unrelated
+category news. Match any selected topic; teams narrow their parent sport. Categories
+without detailed choices stay broad. Never fill an empty selection with unrelated
+stories. Preserve
 the existing tone, length, and format choices while resolving how personal style
 interacts with shared summaries before implementing account-based generation.
 
@@ -46,8 +49,8 @@ The intended reading flow is:
 
 1. Sign in and complete onboarding; preferences are available on another device
    after signing in to the same account.
-2. Browse fresh headlines, filtered by broad categories and ordered with detailed
-   interests and source variety in mind.
+2. Browse fresh headlines filtered by broad categories and saved detailed interests,
+   retaining source variety among matching stories.
 3. See one story entry for an event, with different publishers' reports available
    in clearly labeled source tabs. Remove repeated copies of the same article
    without erasing distinct reports or their attribution.
@@ -96,7 +99,12 @@ is outside this agreed flow.
   remains a follow-up idea. Non-English support, article images, custom model
   training, and combined multi-source summaries are not part of the initial target.
 
-Accounts, deployment, mobile delivery, interest-based prioritization, and event
+On 2026-10-27 the user approved small team logos and colored subcategory badges
+as article-identification metadata. This does not introduce article photography
+or thumbnails. The local implementation uses published catalog marks, with
+source provenance recorded alongside the assets and text fallbacks for custom teams.
+
+Accounts, deployment, mobile delivery, account-owned interests, and event
 grouping are now in the product roadmap, superseding their earlier blanket MVP
 exclusions. This update authorizes planning, not immediate implementation,
 deployment, paid subscriptions, or a particular vendor/framework. The previously
@@ -112,13 +120,18 @@ event groups, or source tabs. An independent collector checks due feeds every te
 seconds and normally polls healthy sources every two minutes plus jitter. This
 supports the five-minute target but does not establish it in live operation.
 
-Broad categories drive ingestion and list inclusion. Focused interests now rank
-titles/excerpts within recent bands using deterministic aliases/full team names,
-with publisher diversification. New URL tracking variants can share canonical
-identity; legacy collisions and different publisher reports remain separate.
-Summary style guides new generation without rewriting published output.
-**Summarize** still queues work on a feed card; completed cards open details.
-Immediate pending-detail navigation remains future work.
+Broad categories drive collection and initial inclusion. Saved detailed interests
+further restrict lists using headline/visible RSS text and explicit aliases;
+selected teams narrow their sport, alternatives are OR choices, and empty
+category details stay broad. This preserves the user's newer strict-filter
+choice over the earlier ranking-only baseline. Eligible matches then use the
+selected ordering, including recency/interest/publisher diversification in the
+web's briefing mode. Secondary discovery categories also count for matching.
+The matcher is limited, not semantic classification, and can miss shorthand.
+New tracking URL variants can share canonical identity; legacy collisions and
+different publisher reports remain separate. Summary style guides new output
+without rewriting published summaries. Summarize still queues on a feed card;
+completed cards open details. Immediate pending-detail navigation remains future.
 
 The current data path is:
 
@@ -126,7 +139,7 @@ The current data path is:
 
 The target conceptual path is:
 
-`Worldwide English sources -> article deduplication -> event groups -> account-filtered/prioritized headlines -> selected-article summary -> website/mobile`
+`Worldwide English sources -> article deduplication -> event groups -> account-filtered headlines -> selected-article summary -> website/mobile`
 
 ## Current architecture decisions
 
@@ -181,7 +194,7 @@ The nine tables are:
 | `feed_fetch_runs` | Seven-day source outcomes and timing diagnostics |
 | `article_discoveries` | Original feed/URL/category provenance for deduplicated articles |
 
-Startup migrates `read_at`, `summary_version_id`, focused interests, and summary
+Startup migrates `read_at`, `original_opened_at`, `summary_version_id`, focused interests, and summary
 style without clearing existing data. Legacy summaries receive archived versions
 with unknown model attribution. Article purges and resets retain summary history
 and usage; version `article_id` becomes null when its article is deleted.
@@ -280,10 +293,11 @@ CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`
 
 | Endpoint | Contract |
 |---|---|
-| `GET /articles?category=Tech,World&limit=50&q=keyword&sort=briefing` | Category/search before ranking and limit; `legacy` (default) completed-first, `recent` publication-first, `briefing` recency/interest/diversity order |
+| `GET /articles?category=Tech,World&limit=50&q=keyword&sort=briefing` | Category/search and saved detailed-interest matching before ranking/limit; `legacy` (default) completed-first, `recent` publication-first, `briefing` recency/interest/diversity order; source-based subcategory tags included |
 | `GET /articles/{id}` | Completed summary only; 404 for missing or incomplete articles |
 | `POST /articles/{id}/summarize` | Atomically queue untouched/failed work; reuse pending/completed work; 404 if missing; `regenerate=true` returns 403 |
 | `POST /articles/{id}/read` | Idempotently persist and return first-open `read_at` |
+| `POST /articles/{id}/original-opened` | Idempotently persist first source-link open as `original_opened_at`, independent of summary read/generation |
 | `GET /articles/{id}/progress` | `stage`, `percentage`, `elapsed_seconds`, `estimated`; no source text or partial output |
 | `GET /categories` | Sorted distinct feed categories |
 | `GET /preferences` | `onboarded`, `selected_categories`, `focused_interests`, `summary_style` |
@@ -291,14 +305,22 @@ CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`
 | `POST /refresh` | Queue full refresh and return `{"status":"started"}` |
 
 List fields are `id`, `title`, `source`, `category`, `published_at`, `url`,
-`summary_status`, and `read_at`. Detail returns the same metadata except
+`summary_status`, `read_at`, `original_opened_at`, and `subcategory_tags`. Detail returns the same metadata except
 `summary_status`, plus `summary_facts`, `summary_impact`, and `summary_version_id`.
 Lists omit summaries and source text; details also omit source text. Search
 covers title, source, category, RSS excerpt, and saved summary sections.
 
+`subcategory_tags` is an array of `{kind, label, parent}` objects. Kind is
+`topic` or `team`; parent is the sport for a team and null for a topic. The
+backend detects source-text mentions from the same alias catalog used for
+filtering, including catalog teams in broad feeds and full-name custom choices.
+Tags are not inferred from preferences alone, source publisher, or generated text.
+List/detail responses retain their source-text privacy boundaries.
+
 Focused interests map selected categories to `{topics, teams}`. Teams belong
 only to selected Sports topics. Names are trimmed and bounded to 80 characters;
-collections are bounded and deduplicated. Style validates tone
+collections are bounded and deduplicated. Existing saved detailed choices apply
+on every article-list request without a reset. Style validates tone
 (neutral/conversational/analytical), length (brief/standard/detailed), and format
 (bullets/paragraphs/mixed); defaults are neutral/standard/paragraphs. Omitted
 optional fields retain compatibility with older clients.
@@ -320,7 +342,13 @@ shows full content immediately with reduced motion. It makes no model calls.
 `frontend/src/pages/Feed.jsx` displays selected-category headlines in all four
 states. Untouched stories offer **Summarize**, failures offer **Retry summary**,
 and completed cards open details. Incomplete cards retain original-source links.
-Search is debounced and limited to fetched stories; it does not fetch new news.
+Search is debounced and limited to fetched stories matching saved interests; it
+does not fetch new news or bypass detailed filtering. An empty focused feed explains
+the lack of matching stories and keeps polling instead of showing unrelated stories.
+Cards show passive subcategory tags while retaining their broad category badge.
+The 25 suggested teams use local published logos and color-tinted tags; custom or
+failed logos retain the full label with initials. Tags wrap on narrow viewports,
+reserve logo dimensions, and do not introduce nested interactive elements.
 
 The feed polls every five seconds while empty or containing pending summaries,
 and every fifteen seconds otherwise. Pending progress polls every second;
@@ -328,6 +356,8 @@ a terminal result enables opening/retrying immediately. Progress is estimated,
 monotonic within an attempt sequence, and reaches 100% only after successful
 publication. Summary read means the summary was opened, not proof of reading
 completion. Original-source opens do not change summary read status.
+They persist an independent Original opened badge; historical source opens cannot
+be backfilled. Failed saves offer a retry without blocking external navigation.
 
 Background polls retain the search query and avoid the initial loading indicator.
 Older in-flight list responses cannot overwrite newer terminal progress updates.
@@ -338,6 +368,7 @@ Timers and obsolete responses are cleaned up or ignored on unmount/query changes
 `frontend/src/pages/Detail.jsx` displays Facts and visually distinct Impact,
 records the first open, and links to the original source in a new tab. Simple
 lists and paragraphs render as React text without interpreting model HTML.
+Its header reuses the feed's subcategory/team tags and local team branding.
 Published output is shared and reused; there is no reader regeneration action.
 
 From `backend/`, `.venv/bin/python -m app.summarize.manage regenerate ID` queues
@@ -438,8 +469,8 @@ updates and corrections without losing article/version identity or attribution.
 
 Replace the single `preferences(id=1)` model with account-owned preferences.
 Move personal read state out of shared article rows. Retain the current
-onboarding choices, make broad categories the inclusion boundary, and use
-detailed interests to prioritize relevant stories within that boundary.
+onboarding choices and the existing strict topic/team filters within broad
+categories, moving their ownership to accounts.
 Provide a way to revise saved preferences after onboarding and sync them across
 devices. Avoid allowing high-volume publishers to crowd out source variety.
 
@@ -452,8 +483,8 @@ generation costs. Do not use one user's style as an unexplained global setting.
 
 Acceptance: two accounts can save different selections without overwriting or
 reading each other's preferences/read state; the same account sees saved choices
-on another device. Category boundaries hold, detailed interests change ordering,
-and other relevant category stories remain available. Shared article reuse must
+on another device. Category boundaries and detailed filters hold, excluding unrelated
+category stories. Shared article reuse must
 not expose personal data or trigger duplicate generation under concurrent requests.
 
 ### Phase 4 — Hosted website and on-demand reading flow

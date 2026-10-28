@@ -91,9 +91,32 @@ class RankingAPITests(IsolatedDatabase, unittest.TestCase):
             conn.execute('UPDATE preferences SET focused_interests = ?',
                          (json.dumps({'World': {'topics': ['Climate']}}),))
         result = self.client.get('/api/articles?category=World&sort=briefing').json()
-        self.assertEqual([article_id, other], [r['id'] for r in result])
+        self.assertEqual([article_id], [r['id'] for r in result])
+        self.assertEqual('Science', result[0]['category'])
+        for field in ('raw_excerpt', 'categories', 'publisher_key'):
+            self.assertNotIn(field, result[0])
         self.assertEqual([article_id], [r['id'] for r in self.client.get('/api/articles?category=World&sort=briefing&q=climate').json()])
         self.assertEqual([], self.client.get('/api/articles?category=Tech&sort=briefing').json())
+        # Empty details retain upstream's broad secondary-category inclusion.
+        with db.get_conn() as conn:
+            conn.execute("UPDATE preferences SET focused_interests = '{}' WHERE id = 1")
+        self.assertCountEqual([article_id, other], [r['id'] for r in self.client.get('/api/articles?category=World&sort=briefing').json()])
+
+    def test_secondary_membership_cannot_bypass_selected_interest_filters(self):
+        selected = self.insert('Climate research', category='Science')
+        unrelated = self.insert('Vaccine research', category='Science')
+        with db.get_conn() as conn:
+            for article_id in (selected, unrelated):
+                conn.execute('''INSERT INTO article_discoveries
+                    (article_id,feed_id,observed_url,category,first_seen_at,last_seen_at)
+                    VALUES(?,1,?,'World',?,?)''',
+                    (article_id, f'https://pub.example/discovery-{article_id}', NOW.isoformat(), NOW.isoformat()))
+            conn.execute('UPDATE preferences SET focused_interests = ?',
+                         (json.dumps({'World': {'topics': ['Climate']}}),))
+        for mode in ('legacy', 'recent', 'briefing'):
+            result = self.client.get('/api/articles', params={'category': 'World', 'sort': mode, 'limit': 1}).json()
+            self.assertEqual([selected], [r['id'] for r in result])
+            self.assertEqual([], self.client.get('/api/articles', params={'category': 'World', 'sort': mode, 'q': 'vaccine'}).json())
 
     def test_invalid_sort_rejected(self):
         self.assertEqual(422, self.client.get('/api/articles?sort=invalid').status_code)
