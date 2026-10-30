@@ -23,6 +23,9 @@ const interestCases = [
 
 test('onboarding leads to a filtered feed, detail, and source link', async ({ page, context }) => {
   test.setTimeout(45_000)
+  const clockStart = new Date('2026-10-27T12:00:00Z')
+  // Install before application timers are created. Let them run during onboarding.
+  await page.clock.install({ time: clockStart })
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'What should make your front page?' })).toBeVisible()
@@ -262,8 +265,11 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   await page.screenshot({ path: 'test-results/news-feed-choice.png', fullPage: true })
 
   await page.setViewportSize({ width: 1280, height: 720 })
-  await page.clock.install()
-  await page.clock.pauseAt(new Date())
+  // This synthetic target is beyond the 45-second test budget, so command
+  // latency cannot turn it into a past timestamp. No real-time wait is added.
+  const summaryPauseTime = new Date(clockStart.getTime() + 60_000)
+  await page.clock.pauseAt(summaryPauseTime)
+  expect(await page.evaluate(() => Date.now())).toBe(summaryPauseTime.getTime())
   const originalSummary = page.getByRole('link', { name: /Open summary: Browser-tested technology story/ })
   await originalSummary.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
   const originalOffset = (await originalSummary.boundingBox()).y

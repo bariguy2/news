@@ -160,6 +160,34 @@ Important invariants:
 
 ## Current status
 
+### PR #10 post-merge Chrome clock failure (2026-10-29)
+
+Investigated failed main run 40618583948 at merge 284029c. PR run 40588164108
+and branch run 40586698131 both passed; GitHub confirms the PR head 373d501
+and merge commit have the identical tree 548e2aee. The merge did not change
+application files. Backend tests, frontend tests and production build pass;
+ten of eleven Chrome checks pass. The full-flow test fails at
+news-flow.spec.js:266 in clock.pauseAt(new Date()) with Cannot fast-forward to
+the past, before opening the summary under test. The trace and screenshot were
+downloaded to ignored `.run/pr10-ci-investigation` and inspected. The trace
+records separate clock-install/pause calls, exposing a race between the running
+browser clock and a timestamp sampled in the test process.
+
+The test now installs its clock with an explicit origin before initial navigation,
+as Playwright recommends, and pauses at a deterministic point 60 synthetic
+seconds later. This is beyond the existing 45-second test budget, so transport
+latency cannot make the pause target historical. Pausing jumps virtual time;
+it does not introduce a sleep or extend any timeout. A direct clock assertion
+confirms the pause, and the existing empty/partial/completed simultaneous typing,
+layout, read persistence and feed-return assertions remain intact. No application
+code, workflow, retries or tolerances change. The earlier uncommitted read-indicator
+regressions are preserved separately in the working tree.
+
+Static JavaScript syntax and `git diff --check` are the local verification;
+automated verification of this fix is pending the next push/CI run, under the
+user's instruction not to run suites locally. No server, test runner or live
+database/AI call was started, and no existing process was stopped.
+
 ### Independent original-source open indicators (2026-10-27)
 
 The user reported that cards show Summary read but no original-article read
