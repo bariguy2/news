@@ -376,8 +376,9 @@ h1 {
 }
 
 .story-card {
+  --story-card-padding: clamp(0.85rem, 2vw, 1.35rem);
   display: block;
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: var(--story-card-padding);
   border: 1px solid var(--line);
   border-radius: 1rem;
   background: var(--paper);
@@ -393,7 +394,7 @@ h1 {
 
 .story-card h2 {
   max-width: 50rem;
-  margin: 1rem 0 1.25rem;
+  margin: 0.55rem 0 0.7rem;
   font-size: clamp(1.55rem, 4vw, 2.25rem);
   line-height: 1.08;
 }
@@ -655,6 +656,53 @@ h1 {
 .story-original-link:hover { background: #edf2ed; }
 .story-original-link:focus-visible,
 .story-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.story-summary-link { display: block; color: inherit; text-decoration: none; }
+.story-summary-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.story-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.story-card .article-tags { margin-top: 0.4rem; }
+.story-card .summary-pending { margin: 0 0 0.4rem; }
+.story-card .article-progress { margin: 0.5rem 0; }
+.story-card-actions .summary-button { margin: 0; }
+.story-card-bookmarkable { position: relative; }
+.story-card-bookmarkable .story-meta {
+  min-height: 44px;
+  padding-right: calc(44px + 0.45rem);
+  align-content: center;
+}
+.story-bookmark {
+  position: absolute;
+  top: var(--story-card-padding);
+  right: calc(var(--story-card-padding) - 4px);
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.55rem;
+  color: var(--forest);
+  background: transparent;
+  cursor: pointer;
+}
+.story-bookmark:hover,
+.story-bookmark[aria-pressed="true"] { background: #edf2ed; }
+.story-bookmark:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.story-bookmark-hint {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.2rem);
+  z-index: 1;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.35rem;
+  color: white;
+  background: var(--ink);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+.story-bookmark:hover .story-bookmark-hint,
+.story-bookmark:focus-visible .story-bookmark-hint { visibility: visible; }
 
 .summary-article {
   padding: clamp(1.5rem, 5vw, 4rem);
@@ -810,22 +858,19 @@ h1 {
 
   .story-list { gap: 0.65rem; }
   .story-card {
-    padding: 1rem;
+    --story-card-padding: 0.8rem;
     border-radius: 0.85rem;
   }
   .story-card h2 {
-    margin: 0.65rem 0 0.8rem;
+    margin: 0.45rem 0 0.55rem;
     font-size: 1.25rem;
     line-height: 1.22;
     overflow-wrap: anywhere;
   }
   .story-card .story-meta { gap: 0.35rem 0.45rem; font-size: 0.75rem; line-height: 1.45; }
-  .story-card .summary-pending { margin-bottom: 0.5rem; font-size: 0.85rem; line-height: 1.45; }
-  .story-card .article-progress { margin: 0.65rem 0; }
-  .story-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .story-card .summary-pending { font-size: 0.85rem; line-height: 1.45; }
   .story-card-actions .summary-button {
     min-height: 2.75rem;
-    margin: 0;
     padding: 0.55rem 0.85rem;
     font-size: 0.85rem;
   }

@@ -4,6 +4,7 @@ import { getPreferences } from './api.js'
 import Detail from './pages/Detail.jsx'
 import Feed from './pages/Feed.jsx'
 import Onboarding from './pages/Onboarding.jsx'
+import Profile from './pages/Profile.jsx'
 import NewsLoading from './components/NewsLoading.jsx'
 
 
@@ -71,6 +72,10 @@ function App() {
       <Route
         path="/feed"
         element={preferences.onboarded ? <Feed savedView={feedView} /> : <Navigate to="/onboarding" replace />}
+      />
+      <Route
+        path="/profile"
+        element={preferences.onboarded ? <Profile /> : <Navigate to="/onboarding" replace />}
       />
       <Route
         path="/article/:id"

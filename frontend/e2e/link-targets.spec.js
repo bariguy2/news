@@ -37,7 +37,7 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
     expect(layoutAnimating).toBe(false)
     const header = await page.locator('.feed-header').boundingBox()
     const title = await page.getByRole('heading', { name: 'Your briefing', exact: true }).boundingBox()
-    const profile = await page.getByRole('button', { name: 'Profile', exact: true }).boundingBox()
+    const profile = await page.getByRole('link', { name: 'Profile', exact: true }).boundingBox()
     const intro = await page.locator('.feed-header .lede').boundingBox()
     const lineHeight = await page.locator('.feed-header h1').evaluate((element) => parseFloat(getComputedStyle(element).lineHeight))
     expect(title.height).toBeLessThanOrEqual(lineHeight + 1)
@@ -53,12 +53,14 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
       expect(box.width).toBeGreaterThanOrEqual(44)
       expect(box.height).toBeGreaterThanOrEqual(44)
     }
-    for (const actions of await page.locator('.story-card-actions').all()) {
-      const button = await actions.getByRole('button').boundingBox()
+    for (const actions of await page.locator('.story-card-actions').filter({ has: page.getByRole('link') }).all()) {
       const link = await actions.getByRole('link').boundingBox()
-      const overlapWidth = Math.max(0, Math.min(button.x + button.width, link.x + link.width) - Math.max(button.x, link.x))
-      const overlapHeight = Math.max(0, Math.min(button.y + button.height, link.y + link.height) - Math.max(button.y, link.y))
-      expect(overlapWidth * overlapHeight).toBe(0)
+      for (const action of await actions.getByRole('button').all()) {
+        const button = await action.boundingBox()
+        const overlapWidth = Math.max(0, Math.min(button.x + button.width, link.x + link.width) - Math.max(button.x, link.x))
+        const overlapHeight = Math.max(0, Math.min(button.y + button.height, link.y + link.height) - Math.max(button.y, link.y))
+        expect(overlapWidth * overlapHeight).toBe(0)
+      }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: `test-results/news-link-targets-${width}.png`, fullPage: true })
@@ -90,4 +92,17 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
   await expect(back).toHaveCSS('outline-style', 'solid')
   await back.click({ position: { x: 4, y: 22 } })
   await expect(page).toHaveURL(/\/feed$/)
+  for (const title of ['Ready article', 'Choose an article']) {
+    const save = page.getByRole('button', { name: `Save article: ${title}` })
+    await save.click()
+    await expect(save).toHaveAttribute('aria-pressed', 'true')
+  }
+  await page.getByRole('link', { name: 'Profile', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Saved articles' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Choose an article' })).toBeVisible()
+  await page.getByRole('button', { name: 'Remove saved article: Ready article' }).click()
+  await expect(page.getByRole('heading', { name: 'Ready article' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Your briefing' }).click()
+  await expect(page.getByRole('button', { name: 'Save article: Ready article' })).toHaveAttribute('aria-pressed', 'false')
 })

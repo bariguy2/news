@@ -7,6 +7,7 @@ import ArticleTags from '../components/ArticleTags.jsx'
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 import NewsLoading from '../components/NewsLoading.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
+import useSavedArticles from '../useSavedArticles.js'
 
 
 export const EMPTY_FEED_POLL_MS = 5_000
@@ -37,6 +38,7 @@ function Feed({ savedView }) {
   const localView = useRef({ search: '', position: null })
   const view = savedView ?? localView
   const [articles, setArticles] = useState([])
+  const savedArticles = useSavedArticles()
   const [search, setSearch] = useState(view.current.search)
   const [query, setQuery] = useState(() => view.current.search.trim())
   const [filters, setFilters] = useState(() => view.current.filters ?? DEFAULT_FILTERS)
@@ -283,6 +285,20 @@ function Feed({ savedView }) {
     }
   }, [reloadKey, query, filters, narrowing])
 
+  function saveButton(article) {
+    const saved = savedArticles.articles.some((item) => item.url === article.url)
+    return (
+      <button type="button" className="story-bookmark" aria-pressed={saved}
+        aria-label={`Save article: ${article.title}`} onClick={() => savedArticles.toggle(article)}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill={saved ? 'currentColor' : 'none'}
+          stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 4h12v16l-6-4-6 4z" />
+        </svg>
+        <span className="story-bookmark-hint" aria-hidden="true">{saved ? 'Remove bookmark' : 'Save'}</span>
+      </button>
+    )
+  }
+
   return (
     <main className="feed-page">
       <header className="feed-header">
@@ -291,13 +307,13 @@ function Feed({ savedView }) {
             <p className="eyebrow">Local news</p>
             <h1>Your briefing</h1>
           </div>
-          <button type="button" className="profile-button" aria-label="Profile" title="Profile settings coming soon">
+          <Link to="/profile" className="profile-button" aria-label="Profile" title="Profile and saved articles">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
               strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
               <circle cx="12" cy="8" r="3.5" />
               <path d="M5 20a7 7 0 0 1 14 0" />
             </svg>
-          </button>
+          </Link>
         </div>
         <p className="lede">Choose a story to summarize. Ready summaries are saved for everyone to read.</p>
         {categories.length > 0 && (
@@ -407,11 +423,13 @@ function Feed({ savedView }) {
         </section>
       )}
 
+      {savedArticles.error && <p role="alert">{savedArticles.error}</p>}
       {!loading && !error && articles.length > 0 && (
         <section className="story-list" aria-label="Headlines" ref={listRef}>
           {articles.map((article) => article.summary_status !== 'done' ? (
-            <article className="story-card story-card-pending" key={article.id} data-article-id={article.id}>
+            <article className="story-card story-card-pending story-card-bookmarkable" key={article.id} data-article-id={article.id}>
               <StoryCardContent article={article} />
+              {saveButton(article)}
               <p className="summary-pending" aria-live="polite">
                 {article.summary_status === 'pending' ? 'Summary in progress'
                   : article.summary_status === 'failed' ? 'Summary could not be completed'
@@ -438,22 +456,22 @@ function Feed({ savedView }) {
               {requestErrors[article.id] && <p role="alert">{requestErrors[article.id]}</p>}
             </article>
           ) : (
-            <Link
-              aria-label={`Open summary: ${article.title}`}
-              className={`story-card${article.read_at ? ' story-card-read' : ''}`}
-              to={`/article/${article.id}`}
-              data-article-id={article.id}
-              onClick={(event) => rememberArticle(event, article.id)}
-              key={article.id}
-            >
-              <article>
+            <article className="story-card story-card-bookmarkable" key={article.id}>
+              <Link
+                aria-label={`Open summary: ${article.title}`}
+                className={`story-summary-link${article.read_at ? ' story-card-read' : ''}`}
+                to={`/article/${article.id}`}
+                data-article-id={article.id}
+                onClick={(event) => rememberArticle(event, article.id)}
+              >
                 <StoryCardContent article={article} />
                 <div className="story-card-footer">
                   <ArticleProgress article={article} onStatusChange={handleSummaryStatus} />
                   <span className="story-action">Open summary <span aria-hidden="true">→</span></span>
                 </div>
-              </article>
-            </Link>
+              </Link>
+              {saveButton(article)}
+            </article>
           ))}
         </section>
       )}

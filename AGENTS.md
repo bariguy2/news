@@ -174,6 +174,14 @@ Verification: Bash syntax, help/invalid-argument paths, and `git diff --check`.
 Installers were not rerun against the already-working configuration; fresh-machine
 installation remains unverified. No application suites or services were started.
 
+### Saved articles
+
+Feed cards in every summary state offer Save. The Profile icon opens a saved
+list with original-source links and removal. Browser-local storage retains
+the public title, publisher and URL across reloads and feed retention. The
+list is device/browser specific. Event matching and notifications remain
+future work. Chrome regression coverage is pending GitHub CI.
+
 ### Publisher choices follow saved interests (2026-11-03)
 
 Both filter selects use vertically centered chevrons with a consistent right
