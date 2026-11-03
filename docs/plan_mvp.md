@@ -303,6 +303,7 @@ CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`
 | `GET /preferences` | `onboarded`, `selected_categories`, `focused_interests`, `summary_style` |
 | `POST /preferences` | Save validated preferences, set onboarding complete, queue full refresh |
 | `POST /refresh` | Queue full refresh and return `{"status":"started"}` |
+| `GET /collection-status` | Selected-source `status`: `fetching`, `idle`, or `unavailable`; read-only metadata, respecting eligibility/cooldowns |
 
 List fields are `id`, `title`, `source`, `category`, `published_at`, `url`,
 `summary_status`, `read_at`, `original_opened_at`, and `subcategory_tags`. Detail returns the same metadata except
@@ -345,6 +346,10 @@ and completed cards open details. Incomplete cards retain original-source links.
 Search is debounced and limited to fetched stories matching saved interests; it
 does not fetch new news or bypass detailed filtering. An empty focused feed explains
 the lack of matching stories and keeps polling instead of showing unrelated stories.
+The feed also offers a dropdown of enabled providers with stored articles matching
+saved interests from `/api/publishers`, an exact UTC publication day, and
+newest-first sorting. The API applies publisher and date filters before ranking
+and limiting results. These browsing controls combine with saved interests.
 Cards show passive subcategory tags while retaining their broad category badge.
 The 25 suggested teams use local published logos and color-tinted tags; custom or
 failed logos retain the full label with initials. Tags wrap on narrow viewports,
@@ -358,6 +363,14 @@ publication. Summary read means the summary was opened, not proof of reading
 completion. Original-source opens do not change summary read status.
 They persist an independent Original opened badge; historical source opens cannot
 be backfilled. Failed saves offer a retry without blocking external navigation.
+
+An animated, reduced-motion-aware loading screen covers initial requests and
+empty-feed collection while selected sources are due or in flight. Articles
+appear on the next list poll without waiting for a complete source sweep.
+Idle collection returns the ordinary empty-interest state, search misses remain
+distinct, and failed empty-feed requests offer retry. Existing cards remain
+visible during background polls. Collection status is checked only for empty,
+unsearched lists; no ongoing status poll is added to populated feeds.
 
 Background polls retain the search query and avoid the initial loading indicator.
 Older in-flight list responses cannot overwrite newer terminal progress updates.

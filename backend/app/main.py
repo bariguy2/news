@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
     scheduler.start()
     app.state.scheduler = scheduler
     collector = Collector() if COLLECTION_MODE == 'resilient' else None
+    app.state.collector = collector
     try:
         if collector:
             await collector.start()
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI):
         stop_summary_dispatch()
         if collector:
             await collector.stop()
+        app.state.collector = None
         await asyncio.to_thread(scheduler.shutdown)
 
 

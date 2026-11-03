@@ -4,6 +4,7 @@ import { getPreferences } from './api.js'
 import Detail from './pages/Detail.jsx'
 import Feed from './pages/Feed.jsx'
 import Onboarding from './pages/Onboarding.jsx'
+import NewsLoading from './components/NewsLoading.jsx'
 
 
 function App() {
@@ -50,9 +51,8 @@ function App() {
 
   if (!preferences) {
     return (
-      <main className="status-page" aria-busy="true">
-        <p className="eyebrow">Local news</p>
-        <h1>Loading your briefing…</h1>
+      <main className="feed-page">
+        <NewsLoading />
       </main>
     )
   }

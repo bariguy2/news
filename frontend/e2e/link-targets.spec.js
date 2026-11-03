@@ -47,7 +47,7 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
     if (width <= 430) expect(intro.width).toBeCloseTo(header.width, 0)
     expect(header.height).toBeLessThan(300)
     await expect(page.locator('.active-categories span')).toHaveCount(5)
-    const targets = page.locator('a, button')
+    const targets = page.locator('a:visible, button:visible, summary:visible')
     for (const target of await targets.all()) {
       const box = await target.boundingBox()
       expect(box.width).toBeGreaterThanOrEqual(44)

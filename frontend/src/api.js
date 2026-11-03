@@ -31,12 +31,25 @@ export function getCategories() {
 }
 
 
-export function getArticles(categories = [], search = '') {
-  const query = new URLSearchParams({ limit: '50', sort: 'briefing' })
+export function getCollectionStatus() {
+  return apiFetch('/api/collection-status')
+}
+
+export function getPublishers() {
+  return apiFetch('/api/publishers')
+}
+
+
+export function getArticles(categories = [], search = '', filters = {}) {
+  const query = new URLSearchParams({ limit: '50', sort: filters.sort ?? 'briefing' })
   if (categories.length > 0) {
     query.set('category', categories.join(','))
   }
   if (search.trim()) query.set('q', search.trim())
+  if (filters.publisher) query.set('publisher', filters.publisher)
+  if (filters.publishedOn) query.set('published_on', filters.publishedOn)
+  if (filters.publishedFrom) query.set('published_from', filters.publishedFrom)
+  if (filters.publishedTo) query.set('published_to', filters.publishedTo)
   return apiFetch(`/api/articles?${query}`)
 }
 

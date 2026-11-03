@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getArticles, getPreferences, requestSummary } from '../api.js'
+import { getArticles, getCollectionStatus, getPreferences, getPublishers, requestSummary } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import ArticleProgress from '../components/ArticleProgress.jsx'
 import ArticleTags from '../components/ArticleTags.jsx'
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
+import NewsLoading from '../components/NewsLoading.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
 
 
 export const EMPTY_FEED_POLL_MS = 5_000
 export const POPULATED_FEED_POLL_MS = 15_000
+const INTEREST_LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
+const DEFAULT_FILTERS = { publisher: '', publishedOn: '', sort: 'briefing' }
 
 
 function StoryCardContent({ article }) {
@@ -36,9 +39,27 @@ function Feed({ savedView }) {
   const [articles, setArticles] = useState([])
   const [search, setSearch] = useState(view.current.search)
   const [query, setQuery] = useState(() => view.current.search.trim())
+  const [filters, setFilters] = useState(() => view.current.filters ?? DEFAULT_FILTERS)
+  const [draftFilters, setDraftFilters] = useState(filters)
+  const [dateMode, setDateMode] = useState(() => {
+    if (filters.publishedFrom && filters.publishedTo) return 'range'
+    if (filters.publishedFrom) return 'from'
+    if (filters.publishedTo) return 'to'
+    return 'on'
+  })
+  const [publishers, setPublishers] = useState(null)
+  const [publisherError, setPublisherError] = useState(false)
+  const [publisherReload, setPublisherReload] = useState(0)
+  const hasFilters = Boolean(filters.publisher || filters.publishedOn || filters.publishedFrom || filters.publishedTo)
+  const narrowing = Boolean(query || hasFilters)
   const [categories, setCategories] = useState([])
-  const [hasDetailedInterests, setHasDetailedInterests] = useState(false)
+  const [focusedInterests, setFocusedInterests] = useState([])
+  const hasDetailedInterests = focusedInterests.length > 0
+  const emptyInterestMessage = focusedInterests.length === 1
+    ? `No ${focusedInterests[0]} stories found yet.`
+    : `No stories found yet for ${INTEREST_LIST.format(focusedInterests)}.`
   const [loading, setLoading] = useState(true)
+  const [collectionStatus, setCollectionStatus] = useState('idle')
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [requesting, setRequesting] = useState({})
@@ -74,14 +95,25 @@ function Feed({ savedView }) {
     anchor?.focus({ preventScroll: true })
   }, [loading, error])
 
-  useStableFeedScroll(listRef, !loading && !error, query)
+  useStableFeedScroll(listRef, !loading && !error && articles.length > 0, query)
 
-  function changeSearch(value) {
+  function resetReadingPosition() {
     positionRestored.current = true
     returnPosition.current = null
     view.current.position = null
     openedArticle.current = false
+  }
+
+  function changeSearch(value) {
+    resetReadingPosition()
     setSearch(value)
+  }
+
+  function applyFilters(next) {
+    resetReadingPosition()
+    view.current.filters = next
+    setFilters(next)
+    setDraftFilters(next)
   }
 
   function rememberArticle(event, articleId) {
@@ -112,6 +144,20 @@ function Feed({ savedView }) {
     return () => window.clearTimeout(timer)
   }, [search])
 
+  useEffect(() => {
+    let active = true
+    setPublisherError(false)
+    getPublishers()
+      .then((names) => { if (active) setPublishers(names) })
+      .catch(() => {
+        if (active) {
+          setPublishers(null)
+          setPublisherError(true)
+        }
+      })
+    return () => { active = false }
+  }, [publisherReload])
+
   async function summarizeArticle(article) {
     if (requesting[article.id]) return
     setRequesting((previous) => ({ ...previous, [article.id]: true }))
@@ -134,7 +180,9 @@ function Feed({ savedView }) {
     let hasPendingArticles = true
     let loadInProgress = false
     let refreshQueued = false
+    let hasArticles = false
     setLoading(true)
+    setCollectionStatus('idle')
     setError('')
 
     function schedulePoll(selectedCategories) {
@@ -153,8 +201,19 @@ function Feed({ savedView }) {
       loadInProgress = true
       const requestRevision = summaryUpdates.current.revision
       try {
-        const result = await getArticles(selectedCategories, query)
+        const result = await getArticles(selectedCategories, query, filters)
         if (!active) return
+        let status = 'idle'
+        if (result.length === 0 && !narrowing) {
+          try {
+            status = (await getCollectionStatus()).status
+          } catch {
+            status = 'unavailable'
+          }
+          if (!active) return
+        }
+        setCollectionStatus(status)
+        hasArticles = result.length > 0
         const resolved = result.map((item) => {
           const update = summaryUpdates.current.articles[item.id]
           return { ...item,
@@ -178,7 +237,7 @@ function Feed({ savedView }) {
         })
         setError('')
       } catch {
-        if (active && initialLoad) {
+        if (active && (initialLoad || !hasArticles)) {
           setError('Your briefing could not be loaded.')
         }
       } finally {
@@ -200,7 +259,8 @@ function Feed({ savedView }) {
         const preferences = await getPreferences()
         if (!active) return
         setCategories(preferences.selected_categories)
-        setHasDetailedInterests(Object.values(preferences.focused_interests ?? {}).some((interest) => interest.topics?.length > 0))
+        setFocusedInterests([...new Set(Object.values(preferences.focused_interests ?? {}).flatMap((interest) =>
+          (interest.topics ?? []).flatMap((topic) => interest.teams?.[topic]?.length ? interest.teams[topic] : [topic])))])
         refreshArticles.current = () => {
           if (pollTimer !== null) window.clearTimeout(pollTimer)
           loadArticles(preferences.selected_categories, false)
@@ -221,7 +281,7 @@ function Feed({ savedView }) {
       refreshArticles.current = () => {}
       if (pollTimer !== null) window.clearTimeout(pollTimer)
     }
-  }, [reloadKey, query])
+  }, [reloadKey, query, filters, narrowing])
 
   return (
     <main className="feed-page">
@@ -261,7 +321,69 @@ function Feed({ savedView }) {
         <p id="search-help">Search fetched stories in your selected categories, including available AI summaries.</p>
       </div>
 
-      {loading && <p className="status-message" aria-live="polite">Loading headlines…</p>}
+      <details className="feed-filters" open={hasFilters || filters.sort !== 'briefing' || undefined}
+        onToggle={(event) => { if (event.currentTarget.open) setPublisherReload((value) => value + 1) }}>
+        <summary>Filter and sort articles{(hasFilters || filters.sort !== 'briefing') && ' (active)'}</summary>
+        <form className="feed-filter-form" onSubmit={(event) => {
+          event.preventDefault()
+          applyFilters(draftFilters)
+        }}>
+          <label>Publishers
+            <select className={draftFilters.publisher ? undefined : 'filter-placeholder'} value={draftFilters.publisher} disabled={!publishers?.length}
+              onChange={(event) => setDraftFilters({ ...draftFilters, publisher: event.target.value })}>
+              <option value="" disabled hidden>{publisherError ? 'Publishers unavailable' : publishers === null ? 'Loading publishers…' : publishers.length ? 'All Publishers' : 'No matching publishers'}</option>
+              {draftFilters.publisher && !publishers?.includes(draftFilters.publisher)
+                && <option value={draftFilters.publisher} disabled>{draftFilters.publisher} (no matches)</option>}
+              {publishers?.map((publisher) => <option key={publisher} value={publisher}>{publisher}</option>)}
+            </select>
+          </label>
+          <label>Published date (UTC)
+            <select value={dateMode} onChange={(event) => {
+              setDateMode(event.target.value)
+              const { publisher, sort } = draftFilters
+              setDraftFilters({ ...DEFAULT_FILTERS, publisher, sort })
+            }}>
+              <option value="on">On a specific date</option>
+              <option value="range">Between two dates</option>
+              <option value="from">On or after a date</option>
+              <option value="to">On or before a date</option>
+            </select>
+          </label>
+          {dateMode === 'on' && <label>Exact date
+            <input type="date" value={draftFilters.publishedOn}
+              onChange={(event) => setDraftFilters({ ...draftFilters, publishedOn: event.target.value })} />
+          </label>}
+          {(dateMode === 'range' || dateMode === 'from') && <label>Start date
+            <input type="date" required value={draftFilters.publishedFrom ?? ''}
+              max={dateMode === 'range' ? draftFilters.publishedTo || undefined : undefined}
+              onChange={(event) => setDraftFilters({ ...draftFilters, publishedFrom: event.target.value })} />
+          </label>}
+          {(dateMode === 'range' || dateMode === 'to') && <label>End date
+            <input type="date" required value={draftFilters.publishedTo ?? ''}
+              min={dateMode === 'range' ? draftFilters.publishedFrom || undefined : undefined}
+              onChange={(event) => setDraftFilters({ ...draftFilters, publishedTo: event.target.value })} />
+          </label>}
+          <label>Sort by
+            <select className={draftFilters.sort === 'briefing' ? 'filter-placeholder' : undefined} value={draftFilters.sort}
+              onChange={(event) => setDraftFilters({ ...draftFilters, sort: event.target.value })}>
+              <option value="briefing" disabled hidden>Sort By</option>
+              <option value="recent">Newest published first</option>
+              <option value="oldest">Oldest published first</option>
+            </select>
+          </label>
+          <div className="feed-filter-actions">
+            <button type="submit" className="primary-button">Apply filters</button>
+            <button type="button" className="secondary-button" onClick={() => {
+              setDateMode('on')
+              applyFilters(DEFAULT_FILTERS)
+            }}>Clear filters</button>
+          </div>
+        </form>
+      </details>
+
+      {loading && <NewsLoading />}
+      {!loading && !error && articles.length === 0 && !narrowing && collectionStatus === 'fetching'
+        && <NewsLoading collecting />}
 
       {!loading && error && (
         <div className="error-panel" role="alert">
@@ -272,12 +394,16 @@ function Feed({ savedView }) {
         </div>
       )}
 
-      {!loading && !error && articles.length === 0 && (
+      {!loading && !error && articles.length === 0 && (narrowing || collectionStatus !== 'fetching') && (
         <section className="empty-state">
-          <h2>{query ? 'No matching stories' : hasDetailedInterests ? 'No stories match your interests yet' : 'No stories yet'}</h2>
-          <p>{query ? 'Try another keyword or clear your search.'
-            : hasDetailedInterests ? 'Your selected topics or teams may not appear in the current feeds. New matching stories will appear here.'
-            : 'The local pipeline may still be fetching headlines. Check back after the first refresh finishes.'}</p>
+          <h2>{narrowing ? 'No matching stories' : hasDetailedInterests && collectionStatus === 'idle' ? 'News sources checked.' : 'No stories yet'}</h2>
+          <p>{hasFilters ? 'Try a different publisher or date, or clear your filters.' : query ? 'Try another keyword or clear your search.'
+            : hasDetailedInterests ? emptyInterestMessage
+            : 'No recent stories are available yet. We’ll keep checking for new headlines automatically.'}</p>
+          {!narrowing && hasDetailedInterests && collectionStatus === 'idle'
+            && <p>New matching stories will appear here automatically.</p>}
+          {!narrowing && collectionStatus === 'unavailable'
+            && <p>We couldn’t confirm whether news sources are updating. We’ll keep checking automatically.</p>}
         </section>
       )}
 

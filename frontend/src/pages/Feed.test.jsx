@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getArticles, getPreferences, requestSummary, markArticleRead, markOriginalOpened, getArticleProgress } from '../api.js'
+import { getArticles, getCollectionStatus, getPreferences, getPublishers, requestSummary, markArticleRead, markOriginalOpened, getArticleProgress } from '../api.js'
 import Feed, { EMPTY_FEED_POLL_MS, POPULATED_FEED_POLL_MS } from './Feed.jsx'
 
 
 vi.mock('../api.js', () => ({
   getArticles: vi.fn(),
+  getCollectionStatus: vi.fn(),
+  getPublishers: vi.fn(),
   getPreferences: vi.fn(),
   requestSummary: vi.fn(),
   markArticleRead: vi.fn(),
@@ -18,6 +20,8 @@ vi.mock('../api.js', () => ({
 describe('feed polling', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    getCollectionStatus.mockReset().mockResolvedValue({ status: 'idle' })
+    getPublishers.mockReset().mockResolvedValue(['BBC Sport', 'ESPN Top Headlines'])
     markOriginalOpened.mockReset().mockResolvedValue({ original_opened_at: '2026-10-27T12:00:00Z' })
     getArticleProgress.mockReset().mockResolvedValue({ stage: 'queued', percentage: 0, elapsed_seconds: 0, estimated: true })
     getPreferences.mockResolvedValue({
@@ -51,7 +55,7 @@ describe('feed polling', () => {
 
     await act(async () => {})
     expect(screen.getByRole('heading', { name: 'No stories yet' })).toBeVisible()
-    expect(screen.queryByText('Loading headlines…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
     expect(getArticles).toHaveBeenCalledTimes(1)
 
     await act(async () => {
@@ -59,7 +63,7 @@ describe('feed polling', () => {
     })
 
     expect(screen.getByText('A newly summarized story')).toBeVisible()
-    expect(screen.queryByText('Loading headlines…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
     expect(getArticles).toHaveBeenCalledTimes(2)
 
     await act(async () => {
@@ -79,16 +83,137 @@ describe('feed polling', () => {
     expect(getArticles).toHaveBeenCalledTimes(3)
   })
 
-  it('explains an empty feed restricted by saved detailed interests and keeps polling', async () => {
+  it('shows a loading screen until the initial request resolves, then shows articles', async () => {
+    let finish
+    getArticles.mockReset().mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Loading your briefing' })).toBeVisible()
+    expect(screen.getByRole('region', { name: 'News loading' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('heading', { name: 'No stories yet' })).not.toBeInTheDocument()
+    await act(async () => { finish([{ id: 50, title: 'First headline', summary_status: 'unrequested' }]) })
+    expect(screen.getByRole('heading', { name: 'First headline' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
+    expect(getCollectionStatus).not.toHaveBeenCalled()
+  })
+
+  it('keeps gathering visible while sources are queued and shows the first available article', async () => {
+    getCollectionStatus.mockResolvedValue({ status: 'fetching' })
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Gathering your headlines' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'No stories yet' })).not.toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
+    expect(screen.getByText('A newly summarized story')).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
+    expect(getCollectionStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops gathering when collection finishes without matching articles', async () => {
+    getArticles.mockReset().mockResolvedValue([])
+    getCollectionStatus.mockResolvedValueOnce({ status: 'fetching' }).mockResolvedValue({ status: 'idle' })
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Gathering your headlines' })).toBeVisible()
+    await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
+    expect(screen.getByRole('heading', { name: 'No stories yet' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
+  })
+
+  it('replaces gathering with a recoverable error if empty-feed polling fails', async () => {
+    getArticles.mockReset().mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue([{ id: 51, title: 'Recovered headline', summary_status: 'unrequested' }])
+    getCollectionStatus.mockResolvedValue({ status: 'fetching' })
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
+    expect(screen.getByRole('alert')).toHaveTextContent('Your briefing could not be loaded')
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })) })
+    expect(screen.getByRole('heading', { name: 'Recovered headline' })).toBeVisible()
+  })
+
+  it('shows a search miss instead of the collection loader for an empty query result', async () => {
+    getArticles.mockReset().mockResolvedValue([])
+    getCollectionStatus.mockResolvedValue({ status: 'fetching' })
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Gathering your headlines' })).toBeVisible()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search articles' }), { target: { value: 'missing keyword' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(screen.getByRole('heading', { name: 'No matching stories' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
+    expect(getCollectionStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not claim collection is active when its status cannot be read', async () => {
     getPreferences.mockResolvedValue({ onboarded: true, selected_categories: ['Sports'],
-      focused_interests: { Sports: { topics: ['Basketball'], teams: { Basketball: ['Toronto Raptors'] } } } })
+      focused_interests: { Sports: { topics: ['Golf'], teams: {} } } })
+    getArticles.mockReset().mockResolvedValue([])
+    getCollectionStatus.mockRejectedValue(new Error('Offline'))
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'No stories yet' })).toBeVisible()
+    expect(screen.getByText(/couldn’t confirm whether news sources/)).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'News sources checked.' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    { topics: ['Golf'], teams: {}, message: 'No Golf stories found yet.' },
+    { topics: ['Basketball'], teams: { Basketball: ['Toronto Raptors'] }, message: 'No Toronto Raptors stories found yet.' },
+    { topics: ['Golf', 'Tennis'], teams: {}, message: 'No stories found yet for Golf and Tennis.' },
+    { topics: ['Golf', 'Soccer', 'Basketball'], teams: {}, message: 'No stories found yet for Golf, Soccer, and Basketball.' },
+    { topics: ['Golf', 'Basketball'], teams: { Basketball: ['Toronto Raptors', 'Boston Celtics'] },
+      message: 'No stories found yet for Golf, Toronto Raptors, and Boston Celtics.' },
+  ])('explains an empty focused feed as "$message" and keeps polling', async ({ topics, teams, message }) => {
+    getPreferences.mockResolvedValue({ onboarded: true, selected_categories: ['Sports'],
+      focused_interests: { Sports: { topics, teams } } })
     getArticles.mockReset().mockResolvedValue([])
     render(<MemoryRouter><Feed /></MemoryRouter>)
     await act(async () => {})
-    expect(screen.getByRole('heading', { name: 'No stories match your interests yet' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'News sources checked.' })).toBeVisible()
+    expect(screen.getByText(message)).toBeVisible()
     expect(screen.getByText(/New matching stories will appear here/)).toBeVisible()
     await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
     expect(getArticles).toHaveBeenCalledTimes(2)
+  })
+
+  it('lists interests across selected categories in the empty message', async () => {
+    getPreferences.mockResolvedValue({ onboarded: true, selected_categories: ['Sports', 'Business'],
+      focused_interests: { Sports: { topics: ['Golf'], teams: {} },
+        Business: { topics: ['Energy', 'Healthcare'], teams: {} } } })
+    getArticles.mockReset().mockResolvedValue([])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByText('No stories found yet for Golf, Energy, and Healthcare.')).toBeVisible()
+  })
+
+  it('applies and clears publisher, publication date, and sort together', async () => {
+    getArticles.mockReset().mockResolvedValue([])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    screen.getByText('Filter and sort articles').closest('details').open = true
+    const publisherSelect = screen.getByLabelText('Publishers')
+    const sortSelect = screen.getByLabelText('Sort by')
+    expect(publisherSelect).toHaveDisplayValue('All Publishers')
+    expect(sortSelect).toHaveDisplayValue('Sort By')
+    expect(screen.queryByRole('option', { name: 'All Publishers' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Sort By' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Briefing order' })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Newest published first' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'BBC Sport' })).toBeInTheDocument()
+    fireEvent.change(publisherSelect, { target: { value: 'BBC Sport' } })
+    fireEvent.change(screen.getByLabelText('Exact date'), { target: { value: '2026-11-01' } })
+    fireEvent.change(sortSelect, { target: { value: 'oldest' } })
+    expect(getArticles).toHaveBeenCalledTimes(1)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Apply filters' })) })
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '', { publisher: 'BBC Sport', publishedOn: '2026-11-01', sort: 'oldest' })
+    expect(screen.getByRole('heading', { name: 'No matching stories' })).toBeVisible()
+    expect(getCollectionStatus).toHaveBeenCalledTimes(1)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Clear filters' })) })
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '', { publisher: '', publishedOn: '', sort: 'briefing' })
+    expect(sortSelect).toHaveDisplayValue('Sort By')
   })
 
   it('renders topic and team tags on both untouched and completed cards', async () => {
@@ -180,13 +305,13 @@ describe('feed polling', () => {
     getArticles.mockResolvedValue([])
     await act(async () => { await vi.advanceTimersByTimeAsync(300) })
     expect(getArticles).toHaveBeenCalledTimes(2)
-    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'nonexistent')
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'nonexistent', expect.objectContaining({ sort: 'briefing' }))
     expect(screen.getByRole('heading', { name: 'No matching stories' })).toBeVisible()
     await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
-    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'nonexistent')
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'nonexistent', expect.objectContaining({ sort: 'briefing' }))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Clear search' })) })
     expect(input).toHaveValue('')
-    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '')
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '', expect.objectContaining({ sort: 'briefing' }))
     expect(screen.getByRole('heading', { name: 'No stories yet' })).toBeVisible()
   })
 
@@ -205,7 +330,7 @@ describe('feed polling', () => {
     await act(async () => { finishOld([{ id: 99, title: 'Stale result', summary_status: 'done' }]) })
     expect(screen.queryByText('Stale result')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'No matching stories' })).toBeVisible()
-    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'new')
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'new', expect.objectContaining({ sort: 'briefing' }))
   })
 
   it.each(['unrequested', 'pending', 'failed'])('leaves a %s summary unread after original-source clicks and polling', async (status) => {

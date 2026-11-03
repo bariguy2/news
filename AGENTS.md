@@ -174,6 +174,138 @@ Verification: Bash syntax, help/invalid-argument paths, and `git diff --check`.
 Installers were not rerun against the already-working configuration; fresh-machine
 installation remains unverified. No application suites or services were started.
 
+### Publisher choices follow saved interests (2026-11-03)
+
+Both filter selects use vertically centered chevrons with a consistent right
+inset and space for the selected label. Forced-colors mode uses native arrows.
+All Publishers and Sort By are muted placeholders hidden from the option lists.
+Clear filters restores both placeholders and the default briefing order.
+The selectable sorts are newest published first and oldest published first.
+Oldest first sorts before the page limit and keeps undated articles at the end.
+
+The publisher dropdown now lists enabled sources with stored articles matching
+the saved categories, topics and teams. It shares the article list's interest
+and secondary-category matching and considers candidates before the page limit.
+Opening the filter panel refreshes the choices. Added API coverage for matching,
+unrelated, disabled and out-of-category sources. CI verification is pending.
+
+### Publisher and publication-date filters (2026-11-03)
+
+The date filter supports an exact UTC day, an inclusive range, or either
+inclusive date bound. The API accepts `published_from` and `published_to`
+alongside the existing `published_on` and rejects reversed ranges.
+
+The feed now offers a publisher dropdown from the enabled catalog, a publication date in UTC, and
+newest-first sorting alongside briefing order. Apply and Clear controls manage
+the active filters, which persist when returning from a summary. The API applies
+`publisher` and `published_on` together with saved interests and keyword search
+before ranking and limits. Publisher matching uses the exact source name with
+case ignored. The dropdown lists providers even when the current result page is
+empty. Undated articles are excluded when a date is chosen.
+Added regression coverage for filtering before limits and applying/clearing the
+controls. The dev frontend served the updated controls and the filtered API
+returned HTTP 200. Static syntax and diff checks passed. Automated verification
+is pending GitHub CI per the user's instruction.
+
+The user authorized a backend restart after a stalled reload left the publisher
+endpoint returning 404. The old backend tree exited and port 8000 was released.
+The replacement root 39256, reloader 51248, and worker 23416 are tracked in
+`.run/windows-dev.json` with Vite 34164. `/api/publishers` returns HTTP 200
+with 18 enabled providers. The requested development session remains running.
+
+### Clarify completed collection with no interest matches (2026-11-01)
+
+At the user's request, the idle, empty focused feed now says News sources
+checked. No Golf stories found yet. Topic/team names follow saved preferences;
+multiple interests are listed naturally, e.g. No stories found yet for Golf,
+Soccer, and Basketball. Intl.ListFormat joins labels with English conjunctions;
+labels retain selection order and existing deduplication across categories.
+A selected team
+replaces its parent sport in that wording so a Raptors-only filter does not claim
+that no basketball news exists. Unavailable status never claims sources were
+checked, and active fetching retains the loading screen. Existing search and
+polling behavior is preserved. Updated Feed and loading-browser regression cases
+cover single topics, multiple topics, mixed teams/topics and multiple categories.
+The loading-browser fixture checks the three-interest message and 320px layout,
+with a CI screenshot. Vite module serving and diff/syntax
+checks are the local verification; automated suites remain pending CI.
+This copy-only change does not fetch, reset, or loosen article filters. Earlier
+read-only investigation found all three Sports sources healthy, 312 stored
+Sports stories, and zero matches under the saved Golf selection. Having no
+matching stories is distinct from a refresh inserting no new, unique articles.
+
+### News-fetch loading screen (2026-11-01)
+
+App startup and Feed now share NewsLoading: a spinner and three softly animated
+placeholder cards with status text, respecting reduced motion and hiding decorative
+content from assistive technology. Initial requests show Loading your briefing.
+An empty unsearched feed shows Gathering your headlines while selected sources
+are due or in flight; articles appear on the existing five-second poll as soon
+as any arrive. Idle collection restores the appropriate empty-interest message,
+search misses remain distinct, and failed empty-feed polls offer retry. Existing
+cards stay visible during background polls. Unknown status is explained without
+claiming activity, and the scroll observer enables when the first cards mount.
+
+Read-only GET /api/collection-status returns fetching/idle/unavailable using the
+lifespan-owned collector, selected enabled feed IDs, and existing due_sources
+eligibility/cooldown logic. It starts no fetch or AI work and exposes no source
+URLs or contents. The client checks it only for empty, unsearched lists; there
+is no new status poll on populated feeds, schema change or fake percentage.
+README and the roadmap record this extension to steps 7, 9 and 11.
+
+New API/Feed regressions cover due/in-flight/disabled/unselected sources,
+cooldowns, stopped workers, initial loading, arrivals, idle/no-match results,
+status failure and polling-error retry. news-loading.spec.js covers loading,
+empty results, arrivals, responsive layout and reduced motion with CI screenshots.
+Automated suites/E2E/build were not run locally under the user's instruction;
+CI execution is pending a future push. Static syntax and diff checks pass.
+Live read-only checks return status idle and serve NewsLoading with HTTP 200.
+The existing reloader picked up backend changes: root 23484/reloader 11484 now
+owns worker 44744; Vite 34164 remains and child tracking was refreshed in ignored
+.run/windows-dev.json. No additional long-running process was started or service
+manually stopped. Earlier uncommitted tests are preserved; no article/preference
+reset or live AI request was used. The requested dev session remains running.
+
+### Development servers running (2026-11-01)
+
+At the user's request, started the backend with the existing private dotenv
+configuration and Vite at http://localhost:5173/feed. Both backend categories
+and frontend return HTTP 200. Backend root 23484 (reloader 11484, worker 25572)
+and frontend 34164, including their child processes, are tracked in ignored
+`.run/windows-dev.json`; ports 8000/5173 are listening. They remain running for
+the requested development session. No pre-existing listener was stopped, no
+automated suites were run, and no article/preference reset was performed.
+
+### Frontend branch synchronized with merged main (2026-10-30)
+
+At the user's request, fetched origin and rebased chunny22/frontend onto
+origin/main at 750f0c4. The prior head 1166935 was already an ancestor, so
+the rebase advanced through two merge commits without conflicts or rewritten
+commits. A normal push synchronized the remote branch; both main and the
+frontend branch report zero ahead/behind at completion.
+
+All five pending test/documentation files, including the untracked browser
+test, were stashed and restored with SHA-256 verification. Git normalized that
+untracked file's line endings during restoration; its original byte sequence
+was restored and verified before dropping the temporary stash. Existing work
+remains uncommitted. `git diff --check` passes. No local automated tests,
+application processes, live database changes or AI calls were used.
+
+### Clock fix merged into main (2026-10-30)
+
+At the user's explicit request, created PR #11 with only commit 1166935 and
+its clock-fix documentation, then merged it into main as 750f0c4. The exact
+head commit had passed all four CI jobs in run 41007269039. Main remained at
+284029c before the merge; the PR was conflict-free. GitHub's fresh PR checks
+were queued awaiting runners, so the merge used the already verified commit
+without an administrator bypass. Post-merge main run 41102039705 is also queued;
+its result is not yet verified. Branch chunny22/frontend remains available.
+
+The additional read-indicator tests and local documentation edits remain
+uncommitted and were not merged. No local branch switch, rebase, application
+startup or data change occurred. The task-owned local gh run watcher was stopped
+and verified exited; the queued GitHub checks continue independently.
+
 ### PR #10 post-merge Chrome clock failure (2026-10-29)
 
 Investigated failed main run 40618583948 at merge 284029c. PR run 40588164108

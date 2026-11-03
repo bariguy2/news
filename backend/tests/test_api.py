@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -149,6 +150,55 @@ class ApiTests(unittest.TestCase):
 
         invalid_limit = self.client.get("/api/articles", params={"limit": 0})
         self.assertEqual(422, invalid_limit.status_code)
+
+    def test_publisher_and_publication_day_narrow_saved_interests_before_limit(self) -> None:
+        match = self.insert_article('golf-bbc', category='Sports', published_at='2026-11-01T09:00:00+00:00')
+        newer = self.insert_article('golf-bbc-newer', category='Sports', published_at='2026-11-02T09:00:00+00:00')
+        self.insert_article('tennis-bbc', category='Sports', published_at='2026-11-01T12:00:00+00:00')
+        self.insert_article('golf-espn', category='Sports', published_at='2026-11-01T13:00:00+00:00')
+        self.insert_article('golf-bbc-undated', category='Sports', published_at=None)
+        similar_source = self.insert_article('golf-bbc-extra', category='Sports', published_at='2026-11-01T15:00:00+00:00')
+        with db.get_conn() as conn:
+            conn.execute("UPDATE articles SET source = 'BBC Sport' WHERE source LIKE '%-bbc%'")
+            conn.execute("UPDATE articles SET source = 'BBC Sport Extra' WHERE id = ?", (similar_source,))
+            conn.execute('UPDATE preferences SET focused_interests = ? WHERE id = 1',
+                         (json.dumps({'Sports': {'topics': ['Golf'], 'teams': {}}}),))
+        params = {'category': 'Sports', 'publisher': 'bbc sport', 'published_on': '2026-11-01', 'limit': 1}
+        for sort in ('briefing', 'recent', 'oldest', 'legacy'):
+            response = self.client.get('/api/articles', params={**params, 'sort': sort})
+            self.assertEqual(200, response.status_code)
+            self.assertEqual([match], [row['id'] for row in response.json()])
+        undated_params = {**params, 'limit': 2, 'sort': 'oldest'}
+        del undated_params['published_on']
+        self.assertEqual([match, newer], [row['id'] for row in self.client.get('/api/articles', params=undated_params).json()])
+        for bounds, expected in (
+            ({'published_from': '2026-11-02'}, [newer]),
+            ({'published_to': '2026-11-01'}, [match]),
+            ({'published_from': '2026-11-01', 'published_to': '2026-11-02'}, [match, newer]),
+        ):
+            response = self.client.get('/api/articles', params={**undated_params, 'limit': 10, **bounds})
+            self.assertEqual(200, response.status_code)
+            self.assertEqual(expected, [row['id'] for row in response.json()])
+        response = self.client.get('/api/articles', params={'published_from': '2026-11-02', 'published_to': '2026-11-01'})
+        self.assertEqual(422, response.status_code)
+        self.assertEqual([], self.client.get('/api/articles', params={**params, 'publisher': '%'}).json())
+        self.assertEqual(422, self.client.get('/api/articles', params={'published_on': '2026-02-30'}).status_code)
+
+    def test_publishers_lists_only_enabled_sources_matching_saved_interests(self) -> None:
+        matching = self.insert_article('golf', category='Sports', published_at=None)
+        unrelated = self.insert_article('tennis', category='Sports', published_at=None)
+        disabled = self.insert_article('golf-disabled', category='Sports', published_at=None)
+        outside = self.insert_article('golf-world', category='World', published_at=None)
+        with db.get_conn() as conn:
+            conn.execute("UPDATE preferences SET selected_categories = ?, focused_interests = ? WHERE id = 1",
+                         (json.dumps(['Sports']), json.dumps({'Sports': {'topics': ['Golf']}})))
+            conn.execute("UPDATE feeds SET enabled = 0 WHERE name = 'The Guardian Sport'")
+            for article_id, name in ((matching, 'ESPN Top Headlines'), (unrelated, 'BBC Sport'),
+                                     (disabled, 'The Guardian Sport'), (outside, 'BBC World News')):
+                conn.execute('UPDATE articles SET source = ? WHERE id = ?', (name, article_id))
+        response = self.client.get('/api/publishers')
+        self.assertEqual(200, response.status_code)
+        self.assertEqual(['ESPN Top Headlines'], response.json())
 
     def test_search_matches_stored_fields_and_respects_categories_and_privacy(self) -> None:
         matching = []
@@ -316,6 +366,44 @@ class ApiTests(unittest.TestCase):
                 conn.execute("UPDATE articles SET summary_status = 'done' WHERE id = ?", (pending_id,))
             self.assertEqual(100, self.client.get(f'/api/articles/{pending_id}/progress').json()['percentage'])
         self.assertEqual(404, self.client.get('/api/articles/999999/progress').status_code)
+
+    def test_collection_status_tracks_selected_due_and_inflight_sources_without_fetching(self) -> None:
+        collector = SimpleNamespace(task=SimpleNamespace(done=lambda: False), inflight=set())
+        with db.get_conn() as conn:
+            conn.execute("UPDATE preferences SET selected_categories = '[\"Tech\"]'")
+            conn.execute("UPDATE feed_fetch_state SET next_fetch_at = '2099-01-01T00:00:00+00:00'")
+            selected = conn.execute("SELECT id FROM feeds WHERE category = 'Tech' LIMIT 1").fetchone()['id']
+            other = conn.execute("SELECT id FROM feeds WHERE category = 'World' LIMIT 1").fetchone()['id']
+        with patch.object(app.state, 'collector', collector):
+            self.assertEqual({'status': 'idle'}, self.client.get('/api/collection-status').json())
+            collector.inflight.add(other)
+            self.assertEqual({'status': 'idle'}, self.client.get('/api/collection-status').json())
+            collector.inflight.add(selected)
+            self.assertEqual({'status': 'fetching'}, self.client.get('/api/collection-status').json())
+            collector.inflight.clear()
+            with db.get_conn() as conn:
+                conn.execute("UPDATE feed_fetch_state SET next_fetch_at = '2000-01-01T00:00:00+00:00' WHERE feed_id = ?", (selected,))
+            response = self.client.get('/api/collection-status')
+            self.assertEqual(200, response.status_code)
+            self.assertEqual({'status': 'fetching'}, response.json())
+            with db.get_conn() as conn:
+                # Throttled sources must not leave an indefinite active spinner.
+                conn.execute("UPDATE feed_fetch_state SET cooldown_until = '2099-01-01T00:00:00+00:00' WHERE feed_id = ?", (selected,))
+            self.assertEqual({'status': 'idle'}, self.client.get('/api/collection-status').json())
+            with db.get_conn() as conn:
+                conn.execute("UPDATE feed_fetch_state SET cooldown_until = NULL WHERE feed_id = ?", (selected,))
+                conn.execute('UPDATE feeds SET enabled = 0 WHERE id = ?', (selected,))
+            collector.inflight.add(selected)
+            self.assertEqual({'status': 'idle'}, self.client.get('/api/collection-status').json())
+            with db.get_conn() as conn:
+                self.assertEqual(0, conn.execute('SELECT COUNT(*) FROM feed_fetch_runs').fetchone()[0])
+
+    def test_collection_status_reports_unavailable_without_a_running_collector(self) -> None:
+        for collector in (None, SimpleNamespace(task=None), SimpleNamespace(task=SimpleNamespace(done=lambda: True))):
+            with self.subTest(collector=collector), patch.object(app.state, 'collector', collector):
+                response = self.client.get('/api/collection-status')
+                self.assertEqual(200, response.status_code)
+                self.assertEqual({'status': 'unavailable'}, response.json())
 
     def test_categories_are_distinct_and_sorted(self) -> None:
         response = self.client.get("/api/categories")
