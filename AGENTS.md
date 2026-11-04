@@ -160,6 +160,20 @@ Important invariants:
 
 ## Current status
 
+### Codex Supabase setup helper (2026-11-03)
+
+Added `scripts/setup-supabase-codex.sh` to reproduce the user's working
+`codex mcp add supabase --url ...` and
+`npx plugins add supabase-community/supabase-plugin` commands. It preserves the
+requested feature list, checks Codex/Node/npx before changes, stops on failure,
+supports help, and prints the required Codex restart and MCP verification steps.
+README documents interactive setup and its separation from runtime database
+configuration. No app behavior or database schema changes are involved.
+
+Verification: Bash syntax, help/invalid-argument paths, and `git diff --check`.
+Installers were not rerun against the already-working configuration; fresh-machine
+installation remains unverified. No application suites or services were started.
+
 ### PR #10 post-merge Chrome clock failure (2026-10-29)
 
 Investigated failed main run 40618583948 at merge 284029c. PR run 40588164108
