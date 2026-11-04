@@ -88,6 +88,8 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
   }
   await page.getByRole('link', { name: /Read full article at/ }).focus()
   await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: 'Save article: Ready article' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
   await expect(back).toBeFocused()
   await expect(back).toHaveCSS('outline-style', 'solid')
   const summaryBookmark = page.getByRole('button', { name: 'Save article: Ready article' })

@@ -18,12 +18,13 @@ test('article summaries have a readable mobile layout and support larger text', 
   await expect(page.getByRole('heading', { name: article.title })).toBeVisible()
   const back = page.getByRole('link', { name: 'Your briefing' })
   const source = page.getByRole('link', { name: /Read full article at/ })
+  const bookmark = page.getByRole('button', { name: `Save article: ${article.title}` })
   const facts = page.locator('.facts-section')
   const analysis = page.locator('.impact-panel')
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(facts.getByRole('listitem')).toHaveCount(3)
-    for (const control of [back, source]) expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    for (const control of [back, bookmark, source]) expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44)
     const typography = await facts.locator('.summary-content > p').first().evaluate((element) => {
       const style = getComputedStyle(element)
       return { size: parseFloat(style.fontSize), line: parseFloat(style.lineHeight) }
@@ -45,6 +46,9 @@ test('article summaries have a readable mobile layout and support larger text', 
   await page.screenshot({ path: 'test-results/news-reading-desktop.png', fullPage: true })
   await page.keyboard.press('Tab')
   await expect(back).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(bookmark).toBeFocused()
+  await expect(bookmark).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Tab')
   await expect(source).toBeFocused()
   await expect(source).toHaveCSS('outline-style', 'solid')

@@ -174,6 +174,19 @@ Verification: Bash syntax, help/invalid-argument paths, and `git diff --check`.
 Installers were not rerun against the already-working configuration; fresh-machine
 installation remains unverified. No application suites or services were started.
 
+### Chrome E2E selectors after loading and bookmarks
+
+CI runs 41739989819 (53a8062), 41743383634 (c588e61) and 41744214349
+(29636c6) share a strict locator failure at news-flow.spec.js:106.
+The partial Your briefing heading match also finds Loading your briefing.
+The assertion now uses the exact level-one heading.
+The latest run additionally fails the link-targets and mobile-reading
+keyboard assertions because the new bookmark sits between the back and source
+links. Both tests now assert that intermediate focus stop. Mobile target-size
+checks include the bookmark. Backend tests, frontend tests and build passed in
+all three runs. Static syntax and diff verification pass. Updated browser checks
+await GitHub CI under the user's instruction to defer local suites.
+
 ### Saved articles
 
 Feed cards in every summary state and the summary page offer Save. The Profile icon opens a saved

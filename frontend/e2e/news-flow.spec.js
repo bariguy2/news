@@ -103,7 +103,7 @@ test('onboarding leads to a filtered feed, detail, and source link', async ({ pa
   })
 
   await expect(page).toHaveURL(/\/feed$/)
-  await expect(page.getByRole('heading', { name: 'Your briefing' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your briefing', level: 1, exact: true })).toBeVisible()
   await expect(page.locator('.story-list h2').first()).toHaveText('Technology story you can choose')
   await expect(page.getByText('Browser-tested technology story')).toBeVisible()
   await expect(page.getByText('Technology story awaiting a summary')).toBeVisible()
