@@ -160,6 +160,29 @@ Important invariants:
 
 ## Current status
 
+### Isolated PostgreSQL connection-pool work (2026-11-04)
+
+At the user's request, account login/database-bookmark work and earlier
+read-indicator tests remain in the original chunny22/frontend checkout.
+The independent chunny22/backend branch starts from merged main at
+2b471eb in .run/worktrees/db-connection-pool.
+
+FastAPI opens a Psycopg pool before schema initialization. It retains one
+PostgreSQL connection and grows to DB_POOL_MAX_SIZE (default four) per API
+process, with a ten-second acquisition/startup wait. Private-schema setup is
+committed once when each connection is created. The existing get_conn context
+delegates commit/rollback and connection return to Psycopg's pool context.
+Shutdown drains collector/scheduler work before closing the pool, including
+cleanup after initialization errors. CLI helpers retain direct short-lived
+connections and SQLite keeps its existing behavior.
+
+Added regression coverage for reuse, bounded configuration, transaction
+exception propagation, setup transaction completion and startup/shutdown
+cleanup. Python syntax and diff checks pass; automated suites remain pending
+GitHub CI under the user's local-verification instruction. uv.lock adds only
+the required psycopg-pool dependency. No fix-branch app/test services were
+started and no live database settings or data were changed.
+
 ### Codex Supabase setup helper (2026-11-03)
 
 Added `scripts/setup-supabase-codex.sh` to reproduce the user's working

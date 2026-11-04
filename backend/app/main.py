@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import FRONTEND_ORIGIN, COLLECTION_MODE
 from app.ingest.collector import Collector
-from app.db import init_db
+from app.db import close_pool, init_db, open_pool
 from app.routes.admin import router as admin_router
 from app.routes.articles import router as articles_router
 from app.routes.preferences import router as preferences_router
@@ -18,22 +18,28 @@ from app.scheduler import create_scheduler, stop_summary_dispatch
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize durable state and own the background scheduler lifecycle."""
-    init_db()
-    scheduler = create_scheduler()
-    scheduler.start()
-    app.state.scheduler = scheduler
-    collector = Collector() if COLLECTION_MODE == 'resilient' else None
-    app.state.collector = collector
+    await asyncio.to_thread(open_pool)
     try:
-        if collector:
-            await collector.start()
-        yield
+        init_db()
+        scheduler = create_scheduler()
+        scheduler.start()
+        app.state.scheduler = scheduler
+        collector = Collector() if COLLECTION_MODE == 'resilient' else None
+        app.state.collector = collector
+        try:
+            if collector:
+                await collector.start()
+            yield
+        finally:
+            stop_summary_dispatch()
+            try:
+                if collector:
+                    await collector.stop()
+            finally:
+                app.state.collector = None
+                await asyncio.to_thread(scheduler.shutdown)
     finally:
-        stop_summary_dispatch()
-        if collector:
-            await collector.stop()
-        app.state.collector = None
-        await asyncio.to_thread(scheduler.shutdown)
+        await asyncio.to_thread(close_pool)
 
 
 app = FastAPI(title="News Aggregator API", lifespan=lifespan)

@@ -631,6 +631,16 @@ this persistent FastAPI process when a direct IPv6 connection is unavailable.
 The transaction pooler is not supported because the backend selects a private
 schema for each connection.
 
+The API reuses a small pool of PostgreSQL client connections. It keeps one
+ready connection and grows to four by default. Set `DB_POOL_MAX_SIZE` in the
+backend environment to adjust the maximum per API process. Requests wait up to
+ten seconds for an available connection. The database context commits or rolls
+back before returning it to the pool. FastAPI closes the pool after background
+jobs drain on shutdown. CLI tools use direct connections and SQLite keeps its
+existing connection lifecycle. After pulling this change, run
+`uv sync --locked` in `backend/` to install the locked pool dependency, then
+restart the API.
+
 On Windows, copy `backend/.env.example` to `backend/.env`, replace the commented
 placeholder with the real URI, and start the API from `backend/` with:
 
