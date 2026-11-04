@@ -712,6 +712,7 @@ h1 {
 }
 
 .detail-header {
+  --story-card-padding: 0px;
   padding-bottom: 2rem;
   border-bottom: 1px solid var(--line);
 }

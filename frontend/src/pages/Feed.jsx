@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getArticles, getCollectionStatus, getPreferences, getPublishers, requestSummary } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import ArticleProgress from '../components/ArticleProgress.jsx'
+import ArticleBookmark from '../components/ArticleBookmark.jsx'
 import ArticleTags from '../components/ArticleTags.jsx'
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 import NewsLoading from '../components/NewsLoading.jsx'
@@ -285,20 +286,6 @@ function Feed({ savedView }) {
     }
   }, [reloadKey, query, filters, narrowing])
 
-  function saveButton(article) {
-    const saved = savedArticles.articles.some((item) => item.url === article.url)
-    return (
-      <button type="button" className="story-bookmark" aria-pressed={saved}
-        aria-label={`Save article: ${article.title}`} onClick={() => savedArticles.toggle(article)}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill={saved ? 'currentColor' : 'none'}
-          stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 4h12v16l-6-4-6 4z" />
-        </svg>
-        <span className="story-bookmark-hint" aria-hidden="true">{saved ? 'Remove bookmark' : 'Save'}</span>
-      </button>
-    )
-  }
-
   return (
     <main className="feed-page">
       <header className="feed-header">
@@ -429,7 +416,7 @@ function Feed({ savedView }) {
           {articles.map((article) => article.summary_status !== 'done' ? (
             <article className="story-card story-card-pending story-card-bookmarkable" key={article.id} data-article-id={article.id}>
               <StoryCardContent article={article} />
-              {saveButton(article)}
+              <ArticleBookmark article={article} savedArticles={savedArticles} />
               <p className="summary-pending" aria-live="polite">
                 {article.summary_status === 'pending' ? 'Summary in progress'
                   : article.summary_status === 'failed' ? 'Summary could not be completed'
@@ -470,7 +457,7 @@ function Feed({ savedView }) {
                   <span className="story-action">Open summary <span aria-hidden="true">→</span></span>
                 </div>
               </Link>
-              {saveButton(article)}
+              <ArticleBookmark article={article} savedArticles={savedArticles} />
             </article>
           ))}
         </section>
