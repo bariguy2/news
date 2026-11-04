@@ -1,12 +1,13 @@
 """Article and category API routes."""
 
 from typing import Literal
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.db import get_conn
+from app.ingest.storage import selected_categories
 from app.interests import (
     build_interest_filters,
     matches_interests,
@@ -85,12 +86,30 @@ class ArticleDetail(BaseModel):
     subcategory_tags: list[ArticleTag] = Field(default_factory=list)
 
 
+def article_memberships(conn):
+    membership = {}
+    for discovery in conn.execute('SELECT DISTINCT article_id, category FROM article_discoveries').fetchall():
+        membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
+    return membership
+
+
+def matching_article_categories(article, membership, categories, filters, text):
+    eligible = membership.get(article['id'], set()) | {article['category']}
+    if categories:
+        eligible &= categories
+    return {category for category in eligible if matches_interests({'category': category}, filters, text=text)}
+
+
 @router.get("/articles", response_model=list[ArticleListItem])
 def list_articles(
     category: str | None = None,
     limit: int = Query(default=50, ge=1),
     q: str | None = Query(default=None, max_length=200),
-    sort: Literal['legacy', 'recent', 'briefing'] = 'legacy',
+    sort: Literal['legacy', 'recent', 'oldest', 'briefing'] = 'legacy',
+    publisher: str | None = Query(default=None, max_length=200),
+    published_on: date | None = None,
+    published_from: date | None = None,
+    published_to: date | None = None,
 ) -> list[dict[str, object]]:
     """Return headlines and their summary state, optionally filtered."""
     categories = list(
@@ -104,6 +123,16 @@ def list_articles(
         parameters.extend(categories)
         parameters.extend(categories)
     search = (q or "").strip()
+    publisher_name = (publisher or "").strip()
+    if publisher_name:
+        where.append("LOWER(source) = LOWER(?)")
+        parameters.append(publisher_name)
+    if published_from and published_to and published_from > published_to:
+        raise HTTPException(status_code=422, detail="Start date must be on or before end date")
+    for day, operator in ((published_on, "="), (published_from, ">="), (published_to, "<=")):
+        if day is not None:
+            where.append(f"SUBSTR(published_at, 1, 10) {operator} ?")
+            parameters.append(day.isoformat())
     if search:
         # Treat wildcard characters as literal user input on both databases.
         pattern = "%" + search.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
@@ -115,6 +144,8 @@ def list_articles(
     order = "published_at DESC NULLS LAST, id DESC"
     if sort == 'legacy':
         order = "CASE WHEN summary_status = 'done' THEN 0 ELSE 1 END, " + order
+    elif sort == 'oldest':
+        order = "published_at ASC NULLS LAST, id ASC"
 
     with get_conn() as conn:
         preferences = conn.execute("SELECT focused_interests FROM preferences WHERE id = 1").fetchone()
@@ -136,17 +167,13 @@ def list_articles(
             parameters,
         ).fetchall()
 
-        membership = {}
-        for discovery in conn.execute('SELECT DISTINCT article_id, category FROM article_discoveries').fetchall():
-            membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
+        membership = article_memberships(conn)
+        requested_categories = set(categories)
         result = []
         for row in rows:
             article = dict(row)
-            member_categories = membership.get(article['id'], set()) | {article['category']}
-            eligible_categories = member_categories & set(categories) if categories else member_categories
             text = source_text(article)
-            matching_categories = {category for category in eligible_categories
-                                   if matches_interests({'category': category}, filters, text=text)}
+            matching_categories = matching_article_categories(article, membership, requested_categories, filters, text)
             if not matching_categories:
                 continue
             article['categories'] = matching_categories
@@ -251,3 +278,27 @@ def list_categories() -> list[str]:
             "SELECT DISTINCT category FROM feeds ORDER BY category"
         ).fetchall()
     return [row["category"] for row in rows]
+
+
+@router.get('/publishers', response_model=list[str])
+def list_publishers() -> list[str]:
+    """Return enabled sources with articles eligible for the saved briefing."""
+    with get_conn() as conn:
+        categories = set(selected_categories(conn))
+        if not categories:
+            return []
+        preferences = conn.execute('SELECT focused_interests FROM preferences WHERE id = 1').fetchone()
+        filters = build_interest_filters(preferences['focused_interests']) if preferences else {}
+        membership = article_memberships(conn)
+        rows = conn.execute('''
+            SELECT id, title, source, category, raw_excerpt FROM articles
+            WHERE summary_status IN ('unrequested', 'pending', 'done', 'failed')
+              AND EXISTS (SELECT 1 FROM feeds WHERE feeds.name = articles.source AND enabled = 1)
+        ''').fetchall()
+    names = set()
+    for row in rows:
+        if row['source'] in names:
+            continue
+        if matching_article_categories(row, membership, categories, filters, source_text(row)):
+            names.add(row['source'])
+    return sorted(names, key=lambda name: (name.casefold(), name))

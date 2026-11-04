@@ -5,6 +5,8 @@ import { formatRelativeTime } from '../time.js'
 import SummaryContent from '../components/SummaryContent.jsx'
 import TypingPreview from '../components/TypingPreview.jsx'
 import ArticleTags from '../components/ArticleTags.jsx'
+import ArticleBookmark from '../components/ArticleBookmark.jsx'
+import useSavedArticles from '../useSavedArticles.js'
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 
 function SummarySections({ facts, impact }) {
@@ -24,6 +26,7 @@ function SummarySections({ facts, impact }) {
 
 
 function Detail() {
+  const savedArticles = useSavedArticles()
   const { id } = useParams()
   const [article, setArticle] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -112,7 +115,7 @@ function Detail() {
       <Link className="back-link" to="/feed"><span aria-hidden="true">←</span> Your briefing</Link>
 
       <article className="summary-article">
-        <header className="detail-header">
+        <header className="detail-header story-card-bookmarkable">
           <div className="story-meta">
             <div className="detail-badges">
               <span className="category-badge">{article.category}</span>
@@ -125,6 +128,8 @@ function Detail() {
               <time dateTime={article.published_at ?? undefined}>{formatRelativeTime(article.published_at)}</time>
             </div>
           </div>
+          <ArticleBookmark article={article} savedArticles={savedArticles} />
+          {savedArticles.error && <p role="alert">{savedArticles.error}</p>}
           <ArticleTags tags={article.subcategory_tags} />
           <h1>{article.title}</h1>
           {readError && <div role="alert"><p>{readError}</p>

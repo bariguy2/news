@@ -367,6 +367,23 @@ Search does not fetch new articles or request AI summaries. The API accepts
 existing 50-result limit, so matches outside the latest 50 stories can appear.
 Extracted full article text is not searched or returned.
 
+The briefing shows an animated loading screen while its first request is pending.
+If the list is empty and selected sources are queued or fetching, **Gathering
+your headlines** stays visible with placeholder cards until stories arrive.
+The existing five-second empty-feed poll checks both articles and collection
+status; it reveals the first available stories immediately on that poll rather
+than waiting for every source. Once collection is idle, the usual empty-interest
+message appears. Searches show their own no-match result, and visible articles
+stay on screen during background polls. Failed empty-feed requests offer retry;
+unknown collection status is explained without claiming a fetch is active.
+Animations stop for reduced-motion preferences.
+
+`GET /api/collection-status` returns only `status`: `fetching` when selected,
+enabled sources are in flight or eligible for the next collector tick, `idle`
+otherwise, or `unavailable` if the independent collector is not running (including
+legacy mode). It respects retry schedules and publisher cooldowns, never starts
+a fetch itself, and returns no source URLs, article contents, or credentials.
+
 Completed article cards show a **Summary read** badge and a softer headline
 color after you open their summary. Opening the original source (including
 middle-click or Ctrl-click) leaves the summary unread and does not suppress its
