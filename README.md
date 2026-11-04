@@ -630,6 +630,33 @@ with empty articles and onboarding preferences; existing SQLite articles are not
 automatically copied. The local database remains available when `DATABASE_URL`
 is absent. Keep the database URI on the backend only.
 
+## Optional Codex Supabase tools and skills
+
+With Codex CLI and Node.js/npm (`npx`) on your PATH, run from the repository
+root in Bash (macOS/Linux, or Git Bash on Windows):
+
+```sh
+./scripts/setup-supabase-codex.sh
+```
+
+This repeats the two commands verified in the user's Codex setup: registering
+`supabase` with the requested MCP feature list, then running
+`npx plugins add supabase-community/supabase-plugin`. The plugin includes the
+`supabase` and `supabase-postgres-best-practices` skills. Complete any browser
+sign-in and installation prompts, selecting Codex if asked. Both prerequisites
+are checked before setup, and a command failure stops the script.
+
+Fully quit and reopen Codex afterward. Run `codex mcp list` to check registration,
+then ask Codex to list Supabase projects using MCP to verify access. This is
+developer-tool setup, separate from the app's `DATABASE_URL` configuration.
+The script uses the installers' current versions and interactive behavior;
+it does not pin plugin releases or automatically restart Codex.
+
+References: [Codex MCP registration](https://developers.openai.com/learn/docs-mcp)
+and [Supabase plugin and included skills](https://github.com/supabase-community/supabase-plugin).
+The plugin's upstream instructions also describe bundled MCP registration;
+this helper preserves the explicit registration that worked in this environment.
+
 ## Verify
 
 Backend tests:
