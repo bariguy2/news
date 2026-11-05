@@ -725,6 +725,12 @@ with empty articles and onboarding preferences; existing SQLite articles are not
 automatically copied. The local database remains available when `DATABASE_URL`
 is absent. Keep the database URI on the backend only.
 
+If a project with the Supabase Data API disabled repeatedly reports that
+`pg_pgrst_no_exposed_schemas` is missing, apply the documented workaround on
+that project. It points PostgREST at the empty `pgrst_no_exposed_schemas`
+schema. Keep that schema empty and reset the role override before enabling
+the Data API again. [Supabase workaround and rollback steps](https://supabase.com/kb/troubleshooting/schema-pg_pgrst_no_exposed_schemas-does-not-exist)
+
 ## Optional Codex Supabase tools and skills
 
 With Codex CLI and Node.js/npm (`npx`) on your PATH, run from the repository

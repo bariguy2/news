@@ -166,6 +166,22 @@ Important invariants:
 
 ## Current status
 
+### Supabase PostgREST retry workaround (2026-11-05)
+
+Applied the [Supabase workaround](https://supabase.com/kb/troubleshooting/schema-pg_pgrst_no_exposed_schemas-does-not-exist)
+to the configured news project. The publishable-key REST probe initially
+returned `503 PGRST002`. Created the empty `pgrst_no_exposed_schemas` schema,
+set `authenticator` to use it, and notified PostgREST to reload in one transaction.
+This is a project setting applied separately from app startup. The configured
+database connection worked when the Supabase connector's OAuth refresh failed.
+
+Verified the empty schema and role override in PostgreSQL. The same REST probe
+returned `404 PGRST205` and identified the empty schema. A request for the
+private `news` schema returned `406 PGRST106`, and the Auth settings endpoint
+returned `200`. Verification used live REST and catalog probes. Hosted log
+access still requires reconnecting the Supabase connector. The README links to
+the rollback steps to use before enabling the Data API.
+
 ### Batch RSS duplicate lookups (2026-11-05)
 
 The default collector resolves existing article IDs by original and canonical
