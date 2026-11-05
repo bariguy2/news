@@ -229,6 +229,9 @@ new validators. Network failures use persisted backoff and origin cooldowns.
 New rows remain `unrequested`. Conservative canonical URL keys collapse tracking
 variants while retaining original URLs and feed/category discovery records.
 Legacy collisions preserve historical rows; article content remains insert-only.
+The default collector batches original and canonical URL lookups and sighting
+writes. It reuses existing IDs, resolves concurrent insert conflicts against the
+unique keys, and preserves per-entry counts for duplicates and changed content.
 There is no historical backfill or event grouping. Conditional 304s update source
 health without parsing a body. Reset clears validators before later refill.
 The old sequential `fetch_all_feeds` remains only in the explicit legacy mode.

@@ -522,6 +522,11 @@ Category filtering includes secondary feed membership; the public `category`
 field remains the primary display category. Legacy collisions preserve both
 article rows; new matches use the oldest canonical representative. Existing
 article text/summaries are not silently overwritten by publisher corrections.
+The default collector looks up stored IDs and saves source sightings in batches
+of up to 150 entries. It reuses those IDs for repeats and attempts article inserts
+for unmatched links. Database uniqueness also handles links inserted by a
+concurrent fetch. Repeated sightings update the last-seen time and continue to
+count toward duplicate and changed-entry diagnostics.
 
 Storage adds `feed_fetch_state`, `feed_fetch_runs`, and `article_discoveries`.
 Run diagnostics retain seven days; articles retain 48 hours except pending work.

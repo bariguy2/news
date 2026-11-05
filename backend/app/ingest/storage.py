@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from html import unescape
+from itertools import batched
 import logging
 import random
 import re
@@ -16,6 +17,7 @@ from app.feed_cache import invalidate_feed
 from app.ingest.schedule import get_schedule, invalidate_schedule, parse_categories, read_schedule
 
 logger = logging.getLogger(__name__)
+ENTRY_BATCH_SIZE = 150  # Six binds per discovery row stay below SQLite's 999-bind limit.
 
 
 def selected_categories(conn, *, lock=False):
@@ -73,39 +75,91 @@ def entry_values(entry, now):
     return url, key, title, stamp.isoformat() if stamp else None, plain_text(entry.get('summary'), 12000)
 
 
+def _remember_article(matches, row):
+    matches['url', row['url']] = row
+    if row['canonical_url'] is not None:
+        matches['canonical_url', row['canonical_url']] = row
+
+
+def _load_article_matches(conn, identities, matches):
+    urls, keys = zip(*identities)
+    urls = tuple(dict.fromkeys(urls))
+    keys = tuple(dict.fromkeys(keys))
+    url_marks = ', '.join('?' for _ in urls)
+    key_marks = ', '.join('?' for _ in keys)
+    # Keep matched articles available through discovery writes, even during retention.
+    lock = ' FOR KEY SHARE' if isinstance(conn, db.PostgresConnection) else ''
+    rows = conn.execute(f'''SELECT id, url, canonical_url, title, raw_excerpt FROM articles
+        WHERE url IN ({url_marks}) OR canonical_url IN ({key_marks})
+        ORDER BY id{lock}''', (*urls, *keys)).fetchall()
+    for row in rows:
+        _remember_article(matches, row)
+
+
+def _matched_article(matches, url, key):
+    exact = matches.get(('url', url))
+    canonical = matches.get(('canonical_url', key))
+    if exact is None:
+        return canonical
+    # A legacy exact URL can point at a different row from its canonical key.
+    return exact if canonical is None or exact['id'] < canonical['id'] else canonical
+
+
+def _record_discoveries(conn, feed, discoveries, seen_at):
+    values = ', '.join('(?, ?, ?, ?, ?, ?)' for _ in discoveries)
+    parameters = []
+    for article_id, url in discoveries:
+        parameters.extend((article_id, feed['id'], url, feed['category'], seen_at, seen_at))
+    conn.execute(f'''INSERT INTO article_discoveries
+        (article_id, feed_id, observed_url, category, first_seen_at, last_seen_at)
+        VALUES {values} ON CONFLICT(article_id, feed_id, observed_url)
+        DO UPDATE SET last_seen_at = excluded.last_seen_at''', parameters)
+
+
 def store_entries(conn, feed, entries, now):
     counts = {'inserted': 0, 'duplicate': 0, 'rejected': 0, 'changed': 0}
     inserted_ids = []
+    valid_entries = []
     for entry in entries:
         values = entry_values(entry, now)
         if values is None:
             counts['rejected'] += 1
-            continue
-        url, key, title, published, excerpt = values
-        inserted = conn.execute('''INSERT INTO articles
-            (feed_id, url, canonical_url, title, source, category, published_at,
-             fetched_at, discovered_at, raw_excerpt, summary_status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unrequested')
-            ON CONFLICT DO NOTHING RETURNING id''',
-            (feed['id'], url, key, title, feed['name'], feed['category'], published,
-             now.isoformat(), now.isoformat(), excerpt)).fetchone()
-        if inserted:
-            article_id = inserted['id']
-            inserted_ids.append(article_id)
-            counts['inserted'] += 1
         else:
-            existing = conn.execute('''SELECT id, title, raw_excerpt FROM articles
-                WHERE url = ? OR canonical_url = ? ORDER BY id LIMIT 1''', (url, key)).fetchone()
+            valid_entries.append(values)
+
+    seen_at = now.isoformat()
+    for batch in batched(valid_entries, ENTRY_BATCH_SIZE):
+        matches = {}
+        _load_article_matches(conn, (values[:2] for values in batch), matches)
+        # Collapse identical sightings for the upsert while counting each RSS entry.
+        discoveries = {}
+        for url, key, title, published, excerpt in batch:
+            existing = _matched_article(matches, url, key)
             if existing is None:
-                raise RuntimeError('Article identity conflict without representative')
-            article_id = existing['id']
+                inserted = conn.execute('''INSERT INTO articles
+                    (feed_id, url, canonical_url, title, source, category, published_at,
+                     fetched_at, discovered_at, raw_excerpt, summary_status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unrequested')
+                    ON CONFLICT DO NOTHING RETURNING id''',
+                    (feed['id'], url, key, title, feed['name'], feed['category'], published,
+                     seen_at, seen_at, excerpt)).fetchone()
+                if inserted is not None:
+                    article_id = inserted['id']
+                    _remember_article(matches, dict(id=article_id, url=url, canonical_url=key,
+                                                   title=title, raw_excerpt=excerpt))
+                    inserted_ids.append(article_id)
+                    counts['inserted'] += 1
+                    discoveries[article_id, url] = None
+                    continue
+                # Another publisher transaction can win after the batch lookup.
+                _load_article_matches(conn, ((url, key),), matches)
+                existing = _matched_article(matches, url, key)
+                if existing is None:
+                    raise RuntimeError('Article identity conflict without representative')
             counts['duplicate'] += 1
             counts['changed'] += int(existing['title'] != title or (existing['raw_excerpt'] or '') != excerpt)
-        conn.execute('''INSERT INTO article_discoveries
-            (article_id, feed_id, observed_url, category, first_seen_at, last_seen_at)
-            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(article_id, feed_id, observed_url)
-            DO UPDATE SET last_seen_at = excluded.last_seen_at''',
-            (article_id, feed['id'], url, feed['category'], now.isoformat(), now.isoformat()))
+            discoveries[existing['id'], url] = None
+        _record_discoveries(conn, feed, discoveries, seen_at)
     return inserted_ids, counts
 
 

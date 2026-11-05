@@ -166,6 +166,30 @@ Important invariants:
 
 ## Current status
 
+### Batch RSS duplicate lookups (2026-11-05)
+
+The default collector resolves existing article IDs by original and canonical
+URL in batches of up to 150 valid entries. Each batch reuses these IDs and IDs
+inserted earlier in the batch. Only unmatched entries attempt an article insert.
+Existing uniqueness constraints and `ON CONFLICT DO NOTHING` protect concurrent
+inserts. A skipped insert uses a fresh lookup to resolve the winning row.
+PostgreSQL key-share locks protect matched rows from retention until sightings
+are saved. SQLite relies on its existing immediate publication transaction.
+
+Each batch writes its distinct source sightings in one upsert. It preserves
+the earliest saved sighting, updates the last-seen time, and keeps secondary
+categories and alternate observed URLs. Diagnostics still count each feed
+entry, including changed headlines/excerpts. The lower article ID still wins
+when an original URL and its canonical key match different legacy rows. Saved
+article content and summaries stay intact. The optimization applies to the
+default collector with the current schema.
+
+Added CI regressions for query counts across a batch boundary, legacy collision
+ordering, preserved saved content and timestamps, PostgreSQL repeated sightings
+and cross-category provenance, and the conflict fallback. Python syntax and
+`git diff --check` pass. Automated verification is pending GitHub CI under the
+user's instruction.
+
 ### Reduce redundant background database reads (2026-11-05)
 
 In progress on isolated chunny22/backend: ingest/schedule.py reads compact

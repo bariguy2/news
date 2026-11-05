@@ -14,7 +14,7 @@ from app import db, reset_feed
 from app.ingest.collector import Collector, queue_automatic
 from app.ingest.http import FeedHTTP, FetchResult, parse_body, retry_after
 from app.ingest.identity import canonical_url
-from app.ingest.storage import due_sources, publish, request_refresh, retain_recent
+from app.ingest.storage import due_sources, publish, request_refresh, retain_recent, store_entries
 
 
 def rss(title='A fresh story', url='https://publisher.example/story'):
@@ -68,6 +68,41 @@ class StorageTests(IsolatedDatabase, unittest.TestCase):
         db.init_db()
         with db.get_conn() as conn:
             self.assertEqual(0, conn.execute('SELECT enabled FROM feeds WHERE id = 2').fetchone()[0])
+
+    def test_duplicate_lookup_and_discovery_writes_scale_with_batches(self):
+        now = datetime.now(UTC)
+        entries = [{'link': f'https://pub.example/story/{index}', 'title': f'Headline {index}', 'summary': 'Excerpt'}
+                   for index in range(151)]
+        later = now + timedelta(minutes=2)
+        statements = []
+        with db.get_conn() as conn:
+            original_ids, _ = store_entries(conn, self.feed, entries, now)
+            conn.execute("UPDATE articles SET summary_status = 'done', summary_facts = 'Saved facts' WHERE id = ?",
+                         (original_ids[0],))
+            changed = dict(entries[0], title='Updated headline', summary='Updated excerpt')
+            variant = dict(entries[-1], link=entries[-1]['link'] + '?utm_source=rss')
+            new = {'link': 'https://pub.example/new', 'title': 'New headline'}
+            # The repeated changed entry crosses a batch boundary.
+            conn.set_trace_callback(statements.append)
+            ids, counts = store_entries(conn, self.feed, [changed, *entries[1:], changed, variant, new, {}], later)
+            conn.set_trace_callback(None)
+
+            self.assertEqual(1, len(ids))
+            self.assertEqual({'inserted': 1, 'duplicate': 153, 'rejected': 1, 'changed': 2}, counts)
+            self.assertEqual(2, sum('canonical_url IN' in query for query in statements))
+            self.assertEqual(1, sum(query.startswith('INSERT INTO articles') for query in statements))
+            self.assertEqual(2, sum(query.startswith('INSERT INTO article_discoveries') for query in statements))
+            self.assertEqual(152, conn.execute('SELECT COUNT(*) FROM articles').fetchone()[0])
+            self.assertEqual(153, conn.execute('SELECT COUNT(*) FROM article_discoveries').fetchone()[0])
+            saved = conn.execute('SELECT title, raw_excerpt, summary_status, summary_facts FROM articles WHERE id = ?',
+                                 (original_ids[0],)).fetchone()
+            self.assertEqual(('Headline 0', 'Excerpt', 'done', 'Saved facts'), tuple(saved))
+            times = conn.execute('SELECT first_seen_at, last_seen_at FROM article_discoveries WHERE article_id = ?',
+                                 (original_ids[0],)).fetchone()
+            self.assertEqual((now.isoformat(), later.isoformat()), tuple(times))
+            variant_id = conn.execute('SELECT article_id FROM article_discoveries WHERE observed_url = ?',
+                                      (variant['link'],)).fetchone()[0]
+            self.assertEqual(original_ids[-1], variant_id)
 
     def test_failed_transaction_rolls_back_articles_and_validators(self):
         with db.get_conn() as conn:
@@ -160,6 +195,15 @@ class StorageTests(IsolatedDatabase, unittest.TestCase):
         with db.get_conn() as conn:
             self.assertEqual(2, conn.execute('SELECT COUNT(*) FROM articles').fetchone()[0])
             self.assertEqual(1, conn.execute('SELECT COUNT(canonical_url) FROM articles').fetchone()[0])
+            oldest = conn.execute('SELECT MIN(id) FROM articles').fetchone()[0]
+            url = 'https://pub.example/a?utm_source=x'
+            now = datetime.now(UTC)
+            ids, counts = store_entries(conn, self.feed, [{'link': url, 'title': 'Legacy'}], now)
+            self.assertEqual([], ids)
+            self.assertEqual(1, counts['duplicate'])
+            sighting = conn.execute('SELECT article_id FROM article_discoveries WHERE observed_url = ? AND last_seen_at = ?',
+                                    (url, now.isoformat())).fetchone()
+            self.assertEqual(oldest, sighting['article_id'])
 
     def test_pre_collection_schema_migrates_without_resetting_saved_output(self):
         legacy_path = db.DB_PATH.with_name('legacy.db')
