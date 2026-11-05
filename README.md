@@ -8,6 +8,20 @@ A single-user news briefing that runs locally on Windows or macOS. It collects a
 RSS feeds, extracts article text, creates shared FACTS and IMPACT summaries with
 configurable hosted AI, and serves a category-filtered React interface.
 
+## Working on this repository
+
+[AGENTS.md](AGENTS.md) contains current development rules and verification policy.
+[Architecture](docs/architecture.md) maps implementation and tests; the
+[product roadmap](docs/plan_mvp.md) describes unfinished scope.
+
+Six repository skills live in [.agents/skills](.agents/skills):
+`news-repo-orientation`, `news-feature-change`, `news-debugging`,
+`news-verification`, `news-change-review`, and `news-docs-maintenance`.
+Use the [skill index](AGENTS.md#repository-skills) to select a workflow. In Codex,
+invoke one by name, for example `$news-debugging`, or let the task select it.
+Other agent hosts can read the linked `SKILL.md` directly when automatic discovery
+is unavailable. Skills travel with the repository and contain no credentials.
+
 ## Prerequisites
 
 - Windows (PowerShell), or macOS with Homebrew
@@ -331,7 +345,16 @@ when alternatives exist; undated articles follow dated ones. Summary completion
 does not promote a card. Categories/search filter before ranking and the existing
 50-result limit. The feed is a selection, not every collected article.
 
-The API also accepts `sort=recent` for publication order. Omitting `sort` retains
+Publisher/date controls combine with saved interests and search before ranking
+and the result limit. Publisher choices come from enabled sources with eligible
+stored articles, including secondary category matches. Apply commits filter drafts;
+Clear restores the default briefing order and clears publisher/date selections.
+Publication dates use UTC: choose one day, an inclusive range, or either inclusive
+bound. The API accepts `publisher`, `published_on`, `published_from`, and
+`published_to`; reversed ranges return 422 and dated filters exclude undated rows.
+
+The API also accepts `sort=recent` for newest publication order and `sort=oldest`
+for oldest first; both keep undated articles last. Omitting `sort` retains
 completed-first ordering for older clients. While browsing, cards keep their
 relative order through polling; Open summary becomes available in place and new
 arrivals append below. A new visit, reload, or search applies fresh ranking.
@@ -415,6 +438,11 @@ summary state. List/detail responses include nullable `original_opened_at`;
 startup adds it to existing SQLite and PostgreSQL databases without resets.
 This shares the same single-user persistence and retention as summary reads.
 Earlier original opens were not captured separately and cannot be backfilled.
+
+Use **Save** on any feed card or summary detail to retain its title, publisher,
+and original URL in this browser. **Profile** opens the saved list with original
+links and Remove controls. Bookmarks survive feed retention but do not preserve
+summary text or sync across devices. They do not change summary/source read state.
 
 Opening an unread summary plays the onboarding-style typing effect in both
 Facts and Analysis at the same time. Each section has its own duration.
@@ -759,6 +787,12 @@ The plugin's upstream instructions also describe bundled MCP registration;
 this helper preserves the explicit registration that worked in this environment.
 
 ## Verify
+
+For AI-agent work, the [current verification policy](AGENTS.md#verification-workflow)
+delegates backend/frontend suites, Chrome E2E, and production builds to GitHub CI.
+Do not run those locally unless the user explicitly requests it again. The
+commands below are operating reference for authorized local execution; static
+review and `git diff --check` remain the default local checks.
 
 Backend tests:
 

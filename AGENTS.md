@@ -2,40 +2,130 @@
 
 ## Project purpose
 
-The approved product vision is an always-available website and mobile app for
-concise summaries of worldwide English-language news, with account-saved
-preferences, broad category and detailed-interest filtering, and
-event groups with publisher source tabs. Free news sources are prioritized.
-The current implementation remains a local, single-user news aggregator. It
-collects stories from 18 curated RSS feeds, extracts article text on demand, and uses
-configurable hosted AI (Groq by default, Gemini alternative, optional local
-Ollama) to produce shared two-part summaries:
+The implemented service is a local, single-user English-language news briefing:
+18 curated feeds -> stored headlines -> strict interest-filtered REST feed ->
+requested extraction/AI -> shared FACTS and IMPACT summaries. FastAPI and React/Vite
+use SQLite by default or backend-configured PostgreSQL. Groq is the default AI
+provider, with Gemini and optional Ollama alternatives.
 
-- `FACTS`: a neutral, evidence-focused summary.
-- `IMPACT`: an opinionated explanation of why the story matters.
+Accounts, always-on hosting, event groups/source tabs, and a mobile app are future
+roadmap scope. Build only the requested feature or phase. Article photography,
+custom model training, and combined multi-source summaries remain outside the
+initial target; notifications are later. Team logos are an approved exception.
 
-The web UI lets the user choose category interests, browse a filtered headline feed, open a summary detail view, and follow a link to the original article. The backend must remain a clean REST API so a future mobile client can reuse it.
+## Authoritative plan and documentation
 
-The expanded vision and proposed delivery phases are in `docs/plan_mvp.md`.
-Accounts, deployment, mobile delivery, and event grouping
-are now roadmap scope, but are not implemented or authorized for immediate build
-by the documentation update. Keep changes scoped to the requested phase; do not
-introduce speculative infrastructure. Article photos, custom model training, and combined
-multi-source summaries remain outside the initial target; notifications are later.
+Read [docs/plan_mvp.md](docs/plan_mvp.md) in full before implementing changes.
+It is the design baseline and active roadmap, not proof that future features exist.
+Keep the REST API client-neutral for a future mobile client.
 
-## Authoritative plan
+- [docs/architecture.md](docs/architecture.md): current behavior, ownership, and test map.
+- [README.md](README.md): setup, configuration, diagnostics, and operating commands.
+- [Current status](#current-status): outstanding verification and latest material changes.
+- [docs/development-history.md](docs/development-history.md): historical evidence only;
+  read selectively for a past decision. Old PIDs, CI runs, and authorizations are
+  not current runtime evidence or permission for a new operation.
 
-Read `docs/plan_mvp.md` in full before implementing anything. It defines the intended schema, API contracts, directory layout, implementation order, acceptance criteria, and end-to-end verification checklist.
+When code differs from the roadmap, document the actual behavior and rationale.
+Inspect current source and tests before relying on any historical description.
 
-Treat the plan as the design baseline and this file as the living record of the repository's actual state. When implementation differs from the plan, document the current behavior and the reason for the deviation here.
+## Repository skills
+
+Use the relevant workflow when its trigger applies; do not load every skill for
+every task. Each skill is an instruction-only `SKILL.md` under `.agents/skills/`.
+If the agent host does not discover these files automatically, open the linked
+file directly. Skills do not grant additional permission or override user scope.
+
+| Skill | Trigger |
+| --- | --- |
+| [news-repo-orientation](.agents/skills/news-repo-orientation/SKILL.md) | Understand a subsystem, locate change ownership, or map implemented versus planned behavior. |
+| [news-feature-change](.agents/skills/news-feature-change/SKILL.md) | Implement a new feature or enhancement across the relevant contracts. |
+| [news-debugging](.agents/skills/news-debugging/SKILL.md) | Diagnose a reported defect or failure and fix it when requested. |
+| [news-verification](.agents/skills/news-verification/SKILL.md) | Select checks for a change, validate behavior, or investigate CI evidence. |
+| [news-change-review](.agents/skills/news-change-review/SKILL.md) | Review a diff or PR for concrete regressions; review alone does not authorize edits. |
+| [news-docs-maintenance](.agents/skills/news-docs-maintenance/SKILL.md) | Reconcile repository documentation or close a completed plan. |
+
+## Invariants
+
+- Detailed interests restrict inclusion before ranking and limits in every sort
+  mode. Teams narrow their sport; selected choices are alternatives; categories
+  without details stay broad. Secondary discovery categories can qualify, but
+  unrelated categories must not bypass the selected interests. Never fill an
+  empty focused feed with unrelated stories. Matching uses source headline/RSS
+  text and aliases, not generated summaries.
+- Preserve unique original URLs, conservative canonical identity, discovery
+  provenance, and publisher attribution. Event grouping is not implemented.
+- Lists omit summary text. No public endpoint exposes extracted text, raw RSS
+  excerpts, internal matching/ranking inputs, credentials, or partial model output.
+  Completed details include FACTS/IMPACT and summary version identity.
+- Literal `===FACTS===` and `===IMPACT===` sections are validated before publication.
+  FACTS stays evidence-focused; IMPACT distinguishes interpretation and uncertainty.
+  Shared completed summaries are reused; public regeneration remains forbidden.
+- Keep collection independent of summary generation. Failures are isolated per
+  source/article; pending requests remain durable and protected during retention.
+  Do not run legacy and independent collectors against the same database.
+- Keep network/model work outside long database transactions. Preserve bounded
+  retries, usage reservations, immutable versions, and per-article commits.
+  Estimated progress reaches 100% only after successful publication.
+- `read_at` records a summary open; `original_opened_at` records a source open.
+  Neither proves reading completion. Source opens do not request AI or mark a
+  summary read. Browser-local bookmarks are separate from both timestamps.
+- Polling must not undo confirmed state, reorder existing cards during a visit,
+  or disturb active scrolling. Preserve reduced motion, keyboard access, and
+  source-link behavior when changing UI controls.
+
+## Verification workflow
+
+**User instruction, 2026-10-27: do not run backend tests, frontend tests, Chrome
+E2E, or Vite production builds locally unless the user explicitly requests local
+execution again.** Their execution belongs to the existing GitHub CI jobs.
+This supersedes older local-test instructions and historical session entries.
+
+Write/update meaningful regression coverage for changed behavior. Locally review
+the diff, use appropriate syntax/static checks, and run `git diff --check`.
+Documentation/skill validators are allowed; they do not run application suites.
+README test commands document operation and are not permission to run local suites.
+
+Use the actual tested commit and job outcomes when reporting CI. Distinguish
+implementation finished, static checks passed, and acceptance verified. Pending
+or unavailable checks remain pending; a build or mocks alone cannot establish
+real integration behavior. Cover relevant failure/restart paths as well as the
+successful flow. Live feed/provider/database checks are separate from CI and
+historical successes do not prove current availability.
+
+## Processes, data, and credentials
+
+Use isolated data for tests and collection observations. Preserve private dotenv
+files and never print credentials. Inspect the selected backend before diagnostics;
+do not assume a command targets SQLite or an empty database. A startup can migrate
+data and begin collection; a refresh or summary request is a mutation.
+
+Track every long-running process and its children that you start. At task end,
+stop and reap task-owned test/watch/server processes, and verify their children
+and ports are gone. Preserve processes that predate the task unless the user
+authorizes stopping them. If the user explicitly requested a continuing development
+session, leave only those requested services running and record their tracking.
+Record cleanup or unresolved processes in Current status when relevant; do not
+claim completion if required cleanup cannot be verified.
+
+## Keep guidance current
+
+Every feature implementation or roadmap step must update this file in the same
+change. Keep Current status concise: actual behavior changes, deviations, results,
+and unfinished verification. Update architecture/README for lasting contracts
+and commands. Do not append routine terminal transcripts or duplicate their text
+here. Remove superseded guidance once useful decisions and evidence are preserved.
+Do not mark a feature or plan complete until required acceptance checks pass.
 
 ## Plan document lifecycle
 
-Plan Markdown files describe unfinished work. Once a plan's full scope is
-implemented and its acceptance criteria are verified, delete the plan file as
-part of completing that work rather than leaving a stale completed plan behind.
+Plan Markdown files describe unfinished work. Delete a plan only after its full
+scope and required acceptance checks are complete. Before deleting it:
 
-Before deleting it:
+1. Move lasting behavior, contracts, rationale, and operations into maintained docs.
+2. Record completion and actual verification in Current status.
+3. Update all references and any instruction to read the removed plan.
+4. Check documentation diffs and links; preserve useful uncommitted content first.
 
 1. Move lasting behavior, API contracts, design rationale, and operating
    instructions into the appropriate maintained documentation (README, AGENTS.md,
@@ -2827,3 +2917,39 @@ timely collection, article identity/event groups, accounts/interest prioritizati
 hosted website delivery, and mobile delivery. Use its separate baseline and
 future-phase acceptance criteria; do not mark roadmap features implemented based
 on this original map.
+Git retains committed plans. Do not create an archive copy solely to keep plan
+history. `docs/plan_mvp.md` remains active while the expanded product is unfinished;
+completed local milestones do not justify deleting it.
+
+## Current status
+
+### Repository skills and housekeeping (2026-11-05)
+
+Six instruction-only repository skills cover orientation, feature changes,
+debugging, verification, review, and documentation maintenance. Current architecture
+now lives in `docs/architecture.md`; the prior status history is preserved in
+`docs/development-history.md` as historical evidence. This file retains current
+policy and invariants. CLAUDE guidance points to the same workflows. README and
+roadmap now describe current bookmarks, filtering, and verification policy.
+
+Verification: all six skills pass the skill-creator validator; changed-document
+local links/anchors, source paths, preserved historical text, and whitespace checks
+pass. Scenario walkthroughs reviewed routing and boundaries for missing stories,
+UI changes, CI failures, review-only work, and unfinished-plan cleanup. These are
+static checks, not independent agent execution or a claim of automatic discovery
+in every host. No application suites/build, services, live data, or AI calls were
+used. Application behavior is unchanged.
+
+### Outstanding application verification carried forward
+
+- Saved articles, publisher/date filters (including ranges and oldest order),
+  publisher choices matching saved interests, loading/empty-interest behavior,
+  and recent Chrome locator/focus fixes have pending CI verification in the prior
+  record. Their current CI result was not checked by the documentation task.
+- `setup-supabase-codex.sh` passed syntax/help/invalid-argument/diff checks;
+  fresh-machine installation remains unverified.
+- Broader worldwide coverage and five-minute freshness remain unverified product
+  goals. The representative provider comparison and human review remain follow-up
+  work. Accounts, hosting, event grouping, and mobile delivery are not implemented.
+- Past development sessions and CI results are in the historical record. Inspect
+  current processes and GitHub before reporting present health or verification.

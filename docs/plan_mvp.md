@@ -1,6 +1,6 @@
 # News Summary Service — Product Vision and Implementation Plan
 
-Last reconciled with the repository: 2026-10-27.
+Last documentation reconciliation: 2026-11-05 (no new runtime verification).
 
 This document separates the approved product destination from the implemented
 local MVP and the future work connecting them. The product vision was expanded
@@ -8,7 +8,9 @@ on 2026-10-25. Independent collection and single-user preference ranking are now
 implemented. Their scoped revamp is complete after the user removed the seven-day
 observation and formal geographic review requirements; the remaining product
 phases and broader service targets are still open.
-[AGENTS.md](../AGENTS.md) records implementation history and verification results;
+[AGENTS.md](../AGENTS.md) records current rules and verification status;
+[architecture.md](architecture.md) maps current implementation, and
+[development-history.md](development-history.md) preserves earlier evidence.
 [README.md](../README.md) provides setup and operating commands. The original
 local-only, automatic-summary design was superseded by the hosted-AI extension
 on 2026-10-21. Its technical baseline remains documented below for future work.
@@ -146,7 +148,7 @@ The target conceptual path is:
 | Area | Current decision | Reason |
 |---|---|---|
 | Backend | Python 3.12 via `uv`, FastAPI, Uvicorn | Isolated toolchain and reusable REST API |
-| Frontend | React, Vite, React Router | Three screens with small component and fetch layers |
+| Frontend | React, Vite, React Router | Onboarding, feed, summary detail, and browser-local saved articles |
 | Storage | SQLite by default; backend `DATABASE_URL` selects PostgreSQL through `psycopg` | Local operation with optional Supabase storage; no ORM |
 | AI | Groq `openai/gpt-oss-120b` default; Gemini `gemini-3.5-flash-lite` alternative; optional Ollama `llama3.1:8b` | Configurable streaming HTTPX adapters; no automatic provider fallback |
 | Summary format | Literal `===FACTS===` and `===IMPACT===` markers | Strict parsing shared by all providers |
@@ -306,13 +308,14 @@ CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`
 
 | Endpoint | Contract |
 |---|---|
-| `GET /articles?category=Tech,World&limit=50&q=keyword&sort=briefing` | Category/search and saved detailed-interest matching before ranking/limit; `legacy` (default) completed-first, `recent` publication-first, `briefing` recency/interest/diversity order; source-based subcategory tags included |
+| `GET /articles?category=Tech,World&limit=50&q=keyword&sort=briefing` | Category/search and saved detailed-interest matching before ranking/limit; `legacy` (default) completed-first, `recent` newest-first, `oldest` oldest-first, `briefing` recency/interest/diversity order; publisher and UTC day/range filters before limits; source-based subcategory tags included |
 | `GET /articles/{id}` | Completed summary only; 404 for missing or incomplete articles |
 | `POST /articles/{id}/summarize` | Atomically queue untouched/failed work; reuse pending/completed work; 404 if missing; `regenerate=true` returns 403 |
 | `POST /articles/{id}/read` | Idempotently persist and return first-open `read_at` |
 | `POST /articles/{id}/original-opened` | Idempotently persist first source-link open as `original_opened_at`, independent of summary read/generation |
 | `GET /articles/{id}/progress` | `stage`, `percentage`, `elapsed_seconds`, `estimated`; no source text or partial output |
 | `GET /categories` | Sorted distinct feed categories |
+| `GET /publishers` | Enabled sources with stored articles matching saved categories/interests, before list limits |
 | `GET /preferences` | `onboarded`, `selected_categories`, `focused_interests`, `summary_style` |
 | `POST /preferences` | Save validated preferences, set onboarding complete, queue full refresh |
 | `POST /refresh` | Queue full refresh and return `{"status":"started"}` |
@@ -337,7 +340,8 @@ collections are bounded and deduplicated. Existing saved detailed choices apply
 on every article-list request without a reset. Style validates tone
 (neutral/conversational/analytical), length (brief/standard/detailed), and format
 (bullets/paragraphs/mixed); defaults are neutral/standard/paragraphs. Omitted
-optional fields retain compatibility with older clients.
+optional fields remain accepted and use their model defaults; they do not preserve
+previously saved optional values.
 
 ### Step 8 — Three-step onboarding
 
@@ -375,9 +379,12 @@ Search is debounced and limited to fetched stories matching saved interests; it
 does not fetch new news or bypass detailed filtering. An empty focused feed explains
 the lack of matching stories and keeps polling instead of showing unrelated stories.
 The feed also offers a dropdown of enabled providers with stored articles matching
-saved interests from `/api/publishers`, an exact UTC publication day, and
-newest-first sorting. The API applies publisher and date filters before ranking
-and limiting results. These browsing controls combine with saved interests.
+saved interests from `/api/publishers`, an exact UTC publication day, inclusive
+range or either date bound, and newest/oldest-first sorting. Undated articles stay
+last in either chronological sort and are excluded by date filters. The API applies
+publisher and date filters before ranking and limiting results. Apply commits
+filter drafts; Clear restores the default briefing order and empty filters.
+These browsing controls combine with saved interests.
 Cards show passive subcategory tags while retaining their broad category badge.
 The 25 suggested teams use local published logos and color-tinted tags; custom or
 failed logos retain the full label with initials. Tags wrap on narrow viewports,
@@ -406,6 +413,11 @@ unsearched lists; no ongoing status poll is added to populated feeds.
 Background polls retain the search query and avoid the initial loading indicator.
 Older in-flight list responses cannot overwrite newer terminal progress updates.
 Timers and obsolete responses are cleaned up or ignored on unmount/query changes.
+
+Feed cards in all states and summary details offer Save. Profile lists browser-local
+bookmarks with original links and removal; saved title/source/URL survive backend
+retention but summaries are not saved offline. Accounts and bookmark sync remain
+unimplemented. Profile does not yet provide preference editing.
 
 ### Step 10 — Summary detail
 
@@ -606,7 +618,8 @@ performed; automated failure tests cover unavailability without that disruption.
    does not reset server-side onboarding.
 7. Verify benchmark resume, changed-profile rejection, paused limits, swapped
    judging, and retained costs from previous attempts.
-8. Run relevant backend tests, frontend tests/build, isolated Chrome E2E, and
-   lifecycle shell suites. Commands are in README; GitHub CI runs backend,
-   frontend, build, and Chrome jobs with locked dependencies. Live provider and
-   PostgreSQL checks are separate from CI.
+8. Use GitHub CI for backend tests, frontend tests/build, and isolated Chrome E2E,
+   following the [current verification policy](../AGENTS.md#verification-workflow).
+   Do not run those suites locally unless the user explicitly requests it again.
+   Commands for authorized execution and separate lifecycle shell checks are in
+   README. Live provider and PostgreSQL checks are separate from CI.
