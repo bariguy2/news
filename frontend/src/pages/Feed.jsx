@@ -184,30 +184,35 @@ function Feed({ savedView }) {
     let loadInProgress = false
     let refreshQueued = false
     let hasArticles = false
+    let needsInitialLoad = true
     setLoading(true)
     setCollectionStatus('idle')
     setError('')
 
     function schedulePoll(selectedCategories) {
+      if (!active || document.hidden) return
+      window.clearTimeout(pollTimer)
       const delay = hasPendingArticles ? EMPTY_FEED_POLL_MS : POPULATED_FEED_POLL_MS
       pollTimer = window.setTimeout(
-        () => loadArticles(selectedCategories, false),
+        () => loadArticles(selectedCategories),
         delay,
       )
     }
 
-    async function loadArticles(selectedCategories, initialLoad) {
+    async function loadArticles(selectedCategories) {
+      if (!active || document.hidden) return
       if (loadInProgress) {
         refreshQueued = true
         return
       }
       loadInProgress = true
+      const initialLoad = needsInitialLoad
       const requestRevision = summaryUpdates.current.revision
       try {
         const result = await getArticles(selectedCategories, query, filters)
         if (!active) return
         let status = 'idle'
-        if (result.length === 0 && !narrowing) {
+        if (result.length === 0 && !narrowing && !document.hidden) {
           try {
             status = (await getCollectionStatus()).status
           } catch {
@@ -246,10 +251,13 @@ function Feed({ savedView }) {
       } finally {
         loadInProgress = false
         if (active) {
-          if (initialLoad) setLoading(false)
+          if (initialLoad) {
+            needsInitialLoad = false
+            setLoading(false)
+          }
           if (refreshQueued) {
             refreshQueued = false
-            loadArticles(selectedCategories, false)
+            loadArticles(selectedCategories)
           } else {
             schedulePoll(selectedCategories)
           }
@@ -266,9 +274,9 @@ function Feed({ savedView }) {
           (interest.topics ?? []).flatMap((topic) => interest.teams?.[topic]?.length ? interest.teams[topic] : [topic])))])
         refreshArticles.current = () => {
           if (pollTimer !== null) window.clearTimeout(pollTimer)
-          loadArticles(preferences.selected_categories, false)
+          loadArticles(preferences.selected_categories)
         }
-        await loadArticles(preferences.selected_categories, true)
+        await loadArticles(preferences.selected_categories)
       } catch {
         if (active) {
           setError('Your briefing could not be loaded.')
@@ -277,11 +285,22 @@ function Feed({ savedView }) {
       }
     }
 
+    function handleVisibilityChange() {
+      window.clearTimeout(pollTimer)
+      if (document.hidden) {
+        refreshQueued = false
+      } else {
+        refreshArticles.current()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     loadFeed()
 
     return () => {
       active = false
       refreshArticles.current = () => {}
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       if (pollTimer !== null) window.clearTimeout(pollTimer)
     }
   }, [reloadKey, query, filters, narrowing])

@@ -361,8 +361,11 @@ The 25 suggested teams use local published logos and color-tinted tags; custom o
 failed logos retain the full label with initials. Tags wrap on narrow viewports,
 reserve logo dimensions, and do not introduce nested interactive elements.
 
-The feed polls every five seconds while empty or containing pending summaries,
-and every fifteen seconds otherwise. Pending progress polls every second;
+The visible feed polls every five seconds while empty or containing pending
+summaries, and every fifteen seconds otherwise. Pending progress polls every second;
+both pause in hidden tabs and refresh on return. In-flight responses can finish,
+and tab switching coalesces refreshes with any active request. Collection and
+summary workers continue independently of browser visibility.
 a terminal result enables opening/retrying immediately. Progress is estimated,
 monotonic within an attempt sequence, and reaches 100% only after successful
 publication. Summary read means the summary was opened, not proof of reading

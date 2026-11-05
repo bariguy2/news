@@ -12,10 +12,19 @@ export default function ArticleProgress({ article, onStatusChange }) {
   useEffect(() => {
     let active = true
     let timer
+    let inProgress = false
+    let refreshQueued = false
+    let terminal = false
     setSnapshot(null)
     setError(false)
     if (article.summary_status !== 'pending' && article.summary_status !== 'failed') return
     async function refresh() {
+      if (!active || document.hidden || terminal) return
+      if (inProgress) {
+        refreshQueued = true
+        return
+      }
+      inProgress = true
       let pollAgain = article.summary_status === 'pending'
       try {
         const result = await getArticleProgress(article.id)
@@ -23,17 +32,39 @@ export default function ArticleProgress({ article, onStatusChange }) {
         setSnapshot(result)
         setError(false)
         if (result.stage === 'done' || result.stage === 'failed') {
+          terminal = true
           pollAgain = false
           if (article.summary_status === 'pending') onStatusChange?.(article.id, result.stage)
         }
       } catch {
         if (active) setError(true)
       } finally {
-        if (active && pollAgain) timer = window.setTimeout(refresh, 1_000)
+        inProgress = false
+        if (active && !document.hidden && !terminal) {
+          if (refreshQueued) {
+            refreshQueued = false
+            refresh()
+          } else if (pollAgain) {
+            timer = window.setTimeout(refresh, 1_000)
+          }
+        }
       }
     }
+    function handleVisibilityChange() {
+      window.clearTimeout(timer)
+      if (document.hidden) {
+        refreshQueued = false
+      } else {
+        refresh()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     refresh()
-    return () => { active = false; window.clearTimeout(timer) }
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [article.id, article.summary_status, retryKey, onStatusChange])
 
   if (article.summary_status === 'unrequested') return null

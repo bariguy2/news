@@ -160,6 +160,23 @@ Important invariants:
 
 ## Current status
 
+### Pause polling in hidden tabs (2026-11-04)
+
+The feed list/empty-collection checks and per-article summary-progress polls
+pause when document.hidden is true. Returning to a visible tab refreshes
+immediately and resumes the existing intervals. Initial article/progress
+requests are deferred if mounted hidden; already-started requests may finish,
+without scheduling hidden follow-ups. Visibility refreshes coalesce with
+in-flight requests, and terminal progress stays terminal. Timers/listeners
+are removed on unmount. Search, filters, card order and position stay in the
+existing mounted state. Server-side collection and summarization continue.
+
+Added frontend regressions for paused/resumed polls, hidden initial loads,
+in-flight visibility changes, cleanup, search preservation and terminal
+notification. JSX parsing and diff checks pass. Automated suites remain
+deferred to GitHub CI under the user's instruction. Changes are isolated on
+chunny22/backend; no application processes or live data were changed.
+
 ### Hosted feed candidate cache (2026-11-04)
 
 On chunny22/backend, PostgreSQL-backed article lists reuse a 30-second

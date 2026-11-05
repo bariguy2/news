@@ -293,8 +293,12 @@ off by default (`AUTO_SUMMARY_LIMIT=0`). Choose **Summarize** on an
 article to queue it, or follow its original-source link. Untouched stories
 remain waiting across refreshes and restarts. Failed summaries show a
 **Retry summary** button. Existing queued summaries resume after restart.
-The feed polls every five seconds while empty or while a summary is pending,
-and every fifteen seconds otherwise. A manual refresh can also be queued with:
+While the tab is visible, the feed polls every five seconds while empty or while
+a summary is pending, and every fifteen seconds otherwise. Feed and article
+progress polls pause in hidden tabs and refresh immediately when the tab becomes
+visible. Requests already in flight can finish; timers and visibility listeners
+are cleaned up on navigation. Backend collection and summary processing continue.
+A manual refresh can also be queued with:
 
 ```sh
 curl -X POST http://localhost:8000/api/refresh

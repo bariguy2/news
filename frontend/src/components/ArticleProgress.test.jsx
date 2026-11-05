@@ -7,7 +7,70 @@ vi.mock('../api.js', () => ({ getArticleProgress: vi.fn() }))
 const article = { id: 1, title: 'First story', summary_status: 'pending' }
 const queued = { stage: 'queued', percentage: 0, elapsed_seconds: 0, estimated: true }
 beforeEach(() => { vi.useFakeTimers(); vi.resetAllMocks() })
-afterEach(() => vi.useRealTimers())
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+it('pauses progress while hidden and resumes once, including terminal notification', async () => {
+  let hidden = false
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+  const onStatusChange = vi.fn()
+  getArticleProgress.mockResolvedValueOnce(queued).mockResolvedValue({ ...queued, stage: 'done', percentage: 100 })
+  const view = render(<ArticleProgress article={article} onStatusChange={onStatusChange} />)
+  await act(async () => {})
+  hidden = true
+  fireEvent(document, new Event('visibilitychange'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(getArticleProgress).toHaveBeenCalledTimes(1)
+  hidden = false
+  await act(async () => { fireEvent(document, new Event('visibilitychange')) })
+  expect(getArticleProgress).toHaveBeenCalledTimes(2)
+  expect(onStatusChange).toHaveBeenCalledExactlyOnceWith(1, 'done')
+  fireEvent(document, new Event('visibilitychange'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+  expect(getArticleProgress).toHaveBeenCalledTimes(2)
+  view.unmount()
+  fireEvent(document, new Event('visibilitychange'))
+  expect(getArticleProgress).toHaveBeenCalledTimes(2)
+})
+
+it('defers progress requests for a hidden initial mount', async () => {
+  let hidden = true
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+  getArticleProgress.mockResolvedValue(queued)
+  render(<ArticleProgress article={article} />)
+  await act(async () => {})
+  expect(getArticleProgress).not.toHaveBeenCalled()
+  hidden = false
+  await act(async () => { fireEvent(document, new Event('visibilitychange')) })
+  expect(getArticleProgress).toHaveBeenCalledTimes(1)
+})
+
+it('finishes an in-flight progress request without scheduling hidden polls and serializes resume', async () => {
+  let hidden = false
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+  let finish
+  getArticleProgress.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    .mockResolvedValue(queued)
+  render(<ArticleProgress article={article} />)
+  await act(async () => {})
+  hidden = true
+  fireEvent(document, new Event('visibilitychange'))
+  await act(async () => { finish(queued) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+  expect(getArticleProgress).toHaveBeenCalledTimes(1)
+  let finishResume
+  getArticleProgress.mockImplementationOnce(() => new Promise((resolve) => { finishResume = resolve }))
+  hidden = false
+  fireEvent(document, new Event('visibilitychange'))
+  hidden = true
+  fireEvent(document, new Event('visibilitychange'))
+  hidden = false
+  fireEvent(document, new Event('visibilitychange'))
+  expect(getArticleProgress).toHaveBeenCalledTimes(2)
+  await act(async () => { finishResume(queued) })
+  expect(getArticleProgress).toHaveBeenCalledTimes(3)
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+  expect(getArticleProgress).toHaveBeenCalledTimes(4)
+})
 
 it('shows per-article 0, intermediate percentages, elapsed time, and saved 100%', async () => {
   getArticleProgress.mockResolvedValueOnce(queued)
