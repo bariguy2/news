@@ -2,11 +2,13 @@
 
 from typing import Literal
 from datetime import date, datetime, timezone
+import json
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.db import get_conn
+from app.db import get_conn, PostgresConnection
+from app.feed_query import select_articles, select_publishers
 from app.ingest.storage import selected_categories
 from app.interests import (
     build_interest_filters,
@@ -155,6 +157,14 @@ def list_articles(
         preferences = conn.execute("SELECT focused_interests FROM preferences WHERE id = 1").fetchone()
         filters = build_interest_filters(preferences["focused_interests"]) if preferences else {}
         interests = read_interests(preferences["focused_interests"]) if preferences else {}
+        if isinstance(conn, PostgresConnection):
+            cache_key = ('postgres-page-v1', tuple(where), tuple(parameters), sort, order,
+                         limit, tuple(categories), json.dumps(interests, sort_keys=True))
+            rows = cached_candidates(cache_key, lambda: select_articles(
+                conn, where, parameters, categories, filters, interests, sort, order, limit))
+            # Tags still use the exact source matcher on just the selected page.
+            return [{**{key: row[key] for key in ArticleListItem.model_fields if key != 'subcategory_tags'},
+                     'subcategory_tags': subcategory_tags(row, interests)} for row in rows]
         # Both strict matching and briefing ranking must precede the public limit.
         limit_in_sql = not filters and sort != 'briefing'
         if limit_in_sql:
@@ -299,6 +309,9 @@ def list_publishers() -> list[str]:
             return []
         preferences = conn.execute('SELECT focused_interests FROM preferences WHERE id = 1').fetchone()
         filters = build_interest_filters(preferences['focused_interests']) if preferences else {}
+        if isinstance(conn, PostgresConnection):
+            names = select_publishers(conn, sorted(categories), filters)
+            return sorted(names, key=lambda name: (name.casefold(), name))
         membership = article_memberships(conn)
         rows = conn.execute('''
             SELECT id, title, source, category, raw_excerpt FROM articles

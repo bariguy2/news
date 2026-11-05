@@ -645,19 +645,43 @@ existing connection lifecycle. After pulling this change, run
 `uv sync --locked` in `backend/` to install the locked pool dependency, then
 restart the API.
 
-For PostgreSQL-backed feeds, the API caches article candidates and discovery
-categories in memory for 30 seconds, with up to 32 query variants. Repeated
-polls reuse those snapshots while preferences, interest matching, topic tags
-and briefing ranking are evaluated on each request. API writes, collection,
+PostgreSQL applies detailed-interest matching and ordinary feed ordering before
+the page limit. In briefing mode it computes recency bands and interest scores,
+then returns only compact IDs/publisher metadata for the publisher-diversity
+step. Only the selected page's headline fields and RSS excerpts are downloaded
+for display tags. Discovery categories stay inside the query. Publisher choices
+use the same matching rules and download only the distinct publisher names.
+There is no arbitrary newest-N cutoff before matching or ranking.
+
+Four private, rebuildable columns on `articles` preserve the existing Python
+HTML/Unicode normalization and timestamp parsing. The additive startup migration
+creates them without changing articles or summaries. The first relevant read
+normalizes missing/edited source inputs in batches of 200 and bulk-saves the
+results. Subsequent reads do not download those inputs again. A versioned
+checksum detects title/excerpt/publication edits, including external SQL changes.
+The initial backfill is a one-time transfer, not an immediate egress refund.
+These derived columns are never returned by public list/detail APIs. SQLite
+retains its existing schema and Python matching/ranking path.
+
+For PostgreSQL-backed feeds, selected pages are cached in memory for up to
+30 seconds, with up to 32 query variants. Keys include the saved detailed
+interests, browsing filters, ordering and page limit. Tags are calculated from
+the selected page on each request. Ranking ages with the cache's bounded
+freshness. API writes, collection,
 automatic summary queuing, summary completion/failure and retention invalidate
 the snapshots after commit. Concurrent identical requests share one load.
-The cache stores internal candidates, and public lists retain their existing
+The cache stores internal page inputs, and public lists retain their existing
 field restrictions. SQLite reads keep their existing behavior.
 
 Each backend process owns its cache. Writes from another running backend,
 operator command or direct SQL become visible within the 30-second expiry.
-Account-specific state must continue to be applied after the shared snapshot
-when integrating the separate account feature.
+When integrating the separate account feature, personal state must be applied
+after the shared snapshot and account preferences must remain in its query key.
+GitHub's backend job now starts a disposable PostgreSQL 17 service and sets
+`NEWS_TEST_POSTGRES_URL` for the real-SQL parity and transfer checks (and existing
+optional PostgreSQL checks). It uses connection-local temporary tables, never
+Supabase credentials or production data. Normal local runs still skip these
+checks unless that dedicated test URL is explicitly configured.
 
 On Windows, copy `backend/.env.example` to `backend/.env`, replace the commented
 placeholder with the real URI, and start the API from `backend/` with:

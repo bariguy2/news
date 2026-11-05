@@ -64,7 +64,8 @@ The system uses:
   `backend/app/schema.sql` and `backend/app/schema_postgres.sql` define matching
   tables without an ORM. `backend/app/db.py` opens named-row connections and
   initializes the selected schema and seed rows idempotently. The PostgreSQL
-  tables live in the private `news` schema.
+  tables live in the private `news` schema, with four additional private,
+  rebuildable article columns for database-side feed matching/scoring.
 - Sources: 18 reviewed RSS/Atom feeds from 12 publisher keys in
   `backend/app/ingest/sources.json`. `collector.py` owns bounded concurrent HTTPX
   retrieval independently of AI; `http.py` bounds downloads and parses bytes with
@@ -142,7 +143,9 @@ The system uses:
   push, PR creation/update/reopening and manual workflow dispatch. Actions are
   pinned to verified official commit SHAs. It uses locked dependencies,
   Python 3.12, Node 22, uv 0.12.17 and the runner's Google Chrome installation.
-  Tests need no Supabase credentials or running Ollama service.
+  Backend tests also use a disposable PostgreSQL 17 service to exercise the
+  opt-in PostgreSQL cases against connection-local temporary tables. Tests
+  need no Supabase credentials or running Ollama service.
 
 The implemented data flow is:
 
@@ -159,6 +162,48 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### PostgreSQL feed filtering and scoring (2026-11-05)
+
+In progress on the isolated chunny22/backend checkout: PostgreSQL list queries
+apply saved topic/team and secondary-discovery category matching before limits.
+Legacy/recent/oldest lists return only the selected page. Briefing computes the
+existing recency bands and interest scores in SQL, transfers compact IDs and
+publisher keys (at most limit per publisher per band), and uses the shared
+ten-story publisher-window algorithm before downloading the selected page.
+The shortlist bound is exact for this algorithm and does not discard arbitrary
+older matches. Publisher choices download only eligible distinct names.
+Public list/detail fields, tags, retention, summaries and collection stay intact.
+SQLite retains its existing path.
+
+Four additive, private PostgreSQL article columns store normalized matching and
+ranking text, publication epoch and a versioned source checksum. The Python
+reference normalizers preserve HTML visibility, Unicode, word boundaries and
+invalid/naive timestamp semantics. On a cache miss, only new/edited source
+inputs are downloaded in batches of 200 and bulk-updated, with a checksum guard
+against concurrent edits. The first relevant read backfills legacy data once.
+No extension, database function, new table or exposed API field is added.
+PostgreSQL page caches include saved interests and all browse controls. Final
+ranking now shares the 30-second cache freshness bound. Account integration
+must continue to overlay personal state after shared data and include account
+preferences in query keys.
+
+Added real PostgreSQL regressions comparing all sort modes against the Python
+reference, including custom/Unicode/HTML terms, secondary categories, exact age
+boundaries, publisher windows, malformed dates, source edits, migration repeats,
+API privacy/cache separation and bounded transfer. The backend CI job supplies
+a disposable PostgreSQL 17 service through NEWS_TEST_POSTGRES_URL, enabling
+these and the prior optional PostgreSQL checks on connection-local temp tables.
+Python AST parsing, workflow YAML parsing and git diff --check pass.
+Automated suites/build remain deferred to GitHub CI per user instruction,
+so real-query behavior and transfer bounds await that run.
+No application processes were started and no live database migration, backfill,
+article write or AI call was performed for this implementation.
+
+Before this work, the user requested stopping development. The tracked backend
+51472/21388/56836 and Vite 4920, including console children, were stopped and
+verified exited. Ports 8000/5173 are closed and ignored .run/windows-dev.json
+records the stopped state. The original account checkout remains untouched.
 
 ### Pause polling in hidden tabs (2026-11-04)
 

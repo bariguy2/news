@@ -340,11 +340,20 @@ shows full content immediately with reduced motion. It makes no model calls.
 
 ### Step 9 — Headline feed
 
-PostgreSQL-backed lists reuse internal article/discovery candidates for up to
-30 seconds within each API process. Preferences and final interest/ranking
-logic still run on every request. In-process feed writes invalidate after
-commit; writes from another process are observed after expiry. Cached data
-retains the same public-field restrictions. SQLite remains uncached.
+PostgreSQL performs strict detailed-interest/category matching, recency bands
+and interest scoring before transferring page contents. Briefing diversification
+uses compact IDs/publisher metadata, bounded per publisher per recency band,
+and only the selected page's article contents are downloaded. Distinct publisher
+choices use the same database-side matching. Four private derived columns keep
+Python's exact HTML/Unicode/timestamp semantics. Missing or changed inputs are
+normalized once in bounded batches and bulk-saved on the first relevant read.
+PostgreSQL pages are cached for up to 30 seconds within each API process, keyed
+by preferences and all query controls. Ranking follows that bounded freshness.
+In-process feed writes invalidate after commit; writes from another process
+are observed after expiry. Cached data retains the same public-field restrictions.
+SQLite keeps its existing uncached Python matching/ranking path. CI's disposable
+PostgreSQL service exercises real-SQL parity, privacy and transfer bounds without
+live Supabase data or credentials.
 
 `frontend/src/pages/Feed.jsx` displays selected-category headlines in all four
 states. Untouched stories offer **Summarize**, failures offer **Retry summary**,
