@@ -105,8 +105,8 @@ class Collector:
             while pending or active:
                 # Recheck persisted eligibility before launch: another response in
                 # this sweep may have established an origin cooldown or deselection.
-                eligible = {row['id'] for row in await self.blocking(due_sources)}
-                pending = [f for f in pending if f['id'] in eligible]
+                eligible = {row['id']: row for row in await self.blocking(due_sources)}
+                pending = [eligible[f['id']] for f in pending if f['id'] in eligible]
                 for feed in list(pending):
                     host = origin(feed['url'])
                     if len(active) >= self.concurrency:

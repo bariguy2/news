@@ -76,3 +76,16 @@ class HostedPostgresTests(unittest.TestCase):
             self.assertEqual(2, len(rows))
             self.assertTrue(all(row['article_id'] is None for row in rows))
             self.assertEqual({'Old facts', 'New facts'}, {row['facts'] for row in rows})
+
+    def test_empty_summary_recovery_join_runs_on_postgres_without_starting_workers(self):
+        from threading import Event
+        from app import scheduler
+        with (
+            patch.object(scheduler, 'get_conn', db.get_conn),
+            patch.object(scheduler, '_summary_shutdown', Event()),
+            patch.object(scheduler, 'ThreadPoolExecutor') as workers,
+            patch.object(scheduler, 'fetch_all_feeds') as fetch,
+        ):
+            scheduler._run_pipeline_cycle(fetch_feeds=False)
+        workers.assert_not_called()
+        fetch.assert_not_called()

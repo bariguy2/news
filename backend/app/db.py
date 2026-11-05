@@ -215,3 +215,5 @@ def init_db() -> None:
             ON CONFLICT(id) DO NOTHING
             """
         )
+    from app.ingest.schedule import invalidate_schedule
+    invalidate_schedule()

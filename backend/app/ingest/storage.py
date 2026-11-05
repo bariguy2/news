@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 from html import unescape
-import json
 import logging
 import random
 import re
@@ -14,6 +13,7 @@ from app.config import RECENCY_WINDOW_HOURS
 from app.ingest.http import origin
 from app.ingest.identity import canonical_url
 from app.feed_cache import invalidate_feed
+from app.ingest.schedule import get_schedule, invalidate_schedule, parse_categories, read_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -21,41 +21,20 @@ logger = logging.getLogger(__name__)
 def selected_categories(conn, *, lock=False):
     suffix = ' FOR SHARE' if lock and not isinstance(conn, sqlite3.Connection) else ''
     row = conn.execute('SELECT selected_categories FROM preferences WHERE id = 1' + suffix).fetchone()
-    try:
-        values = json.loads(row['selected_categories']) if row else []
-        return list(dict.fromkeys(v.strip() for v in values if isinstance(v, str) and v.strip())) if isinstance(values, list) else []
-    except (ValueError, TypeError):
-        return []
+    return parse_categories(row['selected_categories']) if row else []
 
 
 def due_sources(now=None):
-    now = now or datetime.now(UTC)
-    with db.get_conn() as conn:
-        categories = selected_categories(conn)
-        rows = [dict(r) for r in conn.execute('''SELECT f.*, s.next_fetch_at, s.etag,
-            s.last_modified, s.effective_url, s.last_attempt_at, s.cooldown_until,
-            s.failure_count FROM feeds f JOIN feed_fetch_state s ON f.id = s.feed_id
-            ORDER BY s.next_fetch_at, f.id''').fetchall()]
-    cooldowns = {}
-    for row in rows:
-        if row['cooldown_until']:
-            for url in (row['url'], row['effective_url'] or row['url']):
-                key = origin(url)
-                cooldowns[key] = max(cooldowns.get(key, ''), row['cooldown_until'])
-    return [row for row in rows if row['enabled'] and row['category'] in categories
-            and row['next_fetch_at'] <= now.isoformat()
-            and all(cooldowns.get(origin(url), '') <= now.isoformat()
-                    for url in (row['url'], row['effective_url'] or row['url']))]
+    return get_schedule().due_sources(now)
 
 
 def request_refresh():
     """Coalesce triggers; retries and publisher cooldowns cannot be bypassed."""
     now = datetime.now(UTC)
     def update(conn):
-        categories = selected_categories(conn)
-        for row in conn.execute('''SELECT f.id, f.category, s.* FROM feeds f
-            JOIN feed_fetch_state s ON s.feed_id = f.id WHERE f.enabled = 1''').fetchall():
-            if row['category'] not in categories or row['failure_count']:
+        # Writers always read committed state directly, never a cached snapshot.
+        for row in read_schedule(conn).selected_sources():
+            if row['failure_count']:
                 continue
             earliest = now
             if row['last_attempt_at']:
@@ -66,6 +45,7 @@ def request_refresh():
                 conn.execute('UPDATE feed_fetch_state SET next_fetch_at = ? WHERE feed_id = ?',
                              (earliest.isoformat(), row['id']))
     db.write_transaction(update)
+    invalidate_schedule()
 
 
 def plain_text(value, limit):
@@ -134,15 +114,15 @@ def publish(feed, result, *, now=None, jitter=None):
     jitter = random.uniform(0, 15) if jitter is None else jitter
     run_id = str(uuid4())
     def transaction(conn):
-        if feed['category'] not in selected_categories(conn, lock=True):
-            return None
-        suffix = ' FOR SHARE' if not isinstance(conn, sqlite3.Connection) else ''
-        current = conn.execute('SELECT enabled, url, category FROM feeds WHERE id = ?' + suffix,
-                               (feed['id'],)).fetchone()
-        if not current or not current['enabled'] or current['url'] != feed['url'] or current['category'] != feed['category']:
+        suffix = ' FOR SHARE OF f, p' if not isinstance(conn, sqlite3.Connection) else ''
+        current = conn.execute('''SELECT f.enabled, f.url, f.category, s.*, p.selected_categories
+            FROM feeds f JOIN feed_fetch_state s ON s.feed_id = f.id
+            JOIN preferences p ON p.id = 1 WHERE f.id = ?''' + suffix, (feed['id'],)).fetchone()
+        if (not current or feed['category'] not in parse_categories(current['selected_categories'])
+                or not current['enabled'] or current['url'] != feed['url'] or current['category'] != feed['category']):
             return None
         ids, counts = store_entries(conn, feed, result.entries, result.started_at)
-        state = conn.execute('SELECT * FROM feed_fetch_state WHERE feed_id = ?', (feed['id'],)).fetchone()
+        state = current
         healthy = result.outcome in ('ok', 'not_modified')
         failures = 0 if healthy else state['failure_count'] + 1
         seconds = max(30, feed['poll_seconds']) if healthy else min(1800, 120 * 2 ** min(failures - 1, 4))
@@ -176,6 +156,7 @@ def publish(feed, result, *, now=None, jitter=None):
              counts['duplicate'], counts['rejected'], counts['changed']))
         return ids
     ids = db.write_transaction(transaction)
+    invalidate_schedule()
     if ids is None:
         return []
     if result.entries:

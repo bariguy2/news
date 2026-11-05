@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
@@ -282,6 +282,26 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
 class CollectorTests(IsolatedDatabase, unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.setup_database()
+
+    async def test_queued_dispatch_uses_updated_schedule_rows_and_validators(self):
+        first = dict(id=1, url='https://one.example/rss', etag='"first"')
+        old_second = dict(id=2, url='https://two.example/rss', etag='"old"')
+        fresh_second = dict(id=2, url='https://two.example/new-rss', etag='"new"')
+        collector = Collector(concurrency=1)
+
+        async def blocking(function, *args):
+            return function(*args)
+        collector.blocking = blocking
+        collector.collect_one = AsyncMock(return_value=[])
+        with (
+            patch('app.ingest.collector.due_sources', side_effect=[
+                [first, old_second], [first, old_second], [fresh_second]]),
+            patch('app.ingest.collector.queue_automatic'),
+        ):
+            await collector.sweep()
+        dispatched = [call.args[0] for call in collector.collect_one.await_args_list]
+        self.assertEqual([first, fresh_second], dispatched)
+        self.assertFalse(collector.inflight)
 
     async def test_summary_shutdown_leaves_undispatched_requests_for_restart(self):
         from app import scheduler

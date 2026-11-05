@@ -272,6 +272,16 @@ minimum request gaps, retries, and publisher cooldowns. Summary requests never
 wait for collection. Pending work survives restart and is protected from the
 48-hour purge until it reaches a terminal state.
 
+For PostgreSQL, collection and its read-only status endpoint share a compact
+30-second schedule snapshot from one combined feed/state/preference query.
+Known due/cooldown times are evaluated against the current clock on every read.
+In-process preference/refresh/publication/reset/startup writes invalidate after
+commit; external changes reconcile after expiry. Publication retains a live
+locked selection/source check, with its three state reads combined into one.
+SQLite uses fresh combined reads. Summary-only recovery joins pending work and
+style in one query and returns without worker setup when idle. Job intervals,
+immediate summary requests and retention behavior are unchanged.
+
 `AUTO_SUMMARY_LIMIT=0` disables automatic generation. A positive limit applies
 once to a bounded due-source sweep's newest inserted stories, never once per
 source or to the old untouched backlog. Each source commits before the sweep

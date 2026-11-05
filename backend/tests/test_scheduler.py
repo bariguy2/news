@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 import tempfile
 import unittest
@@ -548,6 +549,28 @@ class PipelineTests(unittest.TestCase):
             )}
         self.assertEqual("done", states[queued_id])
         self.assertEqual("unrequested", states[untouched_id])
+
+    def test_idle_summary_recovery_uses_one_read_and_starts_no_workers(self):
+        statements = []
+        real_connection = db.get_conn
+
+        @contextmanager
+        def connection():
+            with real_connection() as conn:
+                conn.set_trace_callback(statements.append)
+                yield conn
+        with (
+            patch.object(scheduler_module, 'get_conn', connection),
+            patch.object(scheduler_module, '_summary_shutdown', Event()),
+            patch.object(scheduler_module, 'ThreadPoolExecutor') as executor,
+            patch.object(scheduler_module, 'fetch_all_feeds') as fetch,
+        ):
+            scheduler_module.run_requested_summaries()
+        reads = [statement for statement in statements if statement.lstrip().startswith('SELECT')]
+        self.assertEqual(1, len(reads))
+        self.assertIn('LEFT JOIN preferences', reads[0])
+        executor.assert_not_called()
+        fetch.assert_not_called()
 
     def test_requested_summaries_use_saved_style_and_invalid_storage_falls_back(self) -> None:
         from app.summarize.style import SummaryStyle

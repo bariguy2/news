@@ -484,6 +484,27 @@ arbitrary-URL proxy; public feed submission is unsupported.
 Each source publishes through a short transaction independently of AI workers.
 ETag/Last-Modified conditional requests avoid downloading unchanged feeds.
 Retries, publisher cooldowns, and the next check time persist across restarts.
+For PostgreSQL, the collector and empty-feed collection status share a compact
+30-second source-schedule snapshot. A single query includes category choices,
+enabled feeds, validators, due times and shared-host cooldowns. Eligibility is
+recomputed against the current clock on every access, so known due times are
+not postponed until the snapshot expires. Concurrent readers share a load.
+Preferences, manual refresh, publication (including 304/backoff responses),
+feed reset and database initialization invalidate after their transactions.
+Publication still checks selection/enabled/URL/category against live locked
+rows, combining its preference, feed and state reads into one query. Writers
+never use the cached snapshot to decide database updates. External SQL or
+another process's changes are observed after expiry on the next access;
+collection still dispatches on its normal ten-second tick. Failed snapshot
+reads are retried, never cached as an empty/idle result. SQLite uses the same
+combined query without caching, preserving immediate local edits.
+
+Summary recovery keeps its ten-second interval and immediate request dispatch.
+Its pending-work/style join needs one query when idle and starts no workers
+when there is no work. It does not read category preferences for explicit
+summary requests or cache the durable pending queue. Retention remains every
+five minutes. These changes reduce redundant reads rather than slowing the jobs.
+
 Manual refresh coalesces requests, respects a 30-second minimum gap, and cannot
 bypass failure backoff or Retry-After. Partial feeds publish usable entries but
 retain a degraded status and do not adopt new cache validators.

@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +12,8 @@ from unittest.mock import patch
 from app import db, reset_feed
 from app.ingest.http import FetchResult
 from app.ingest.storage import due_sources, publish, retain_recent
+from app.ingest import schedule
+from app.routes.admin import collection_status
 
 
 @unittest.skipUnless(os.environ.get('NEWS_TEST_POSTGRES_URL'), 'no PostgreSQL test connection configured')
@@ -61,7 +64,23 @@ class CollectionPostgresTests(unittest.TestCase):
         with db.get_conn() as conn:
             self.assertIsNone(conn.execute('SELECT etag FROM feed_fetch_state WHERE feed_id = 1').fetchone()['etag'])
             conn.execute("UPDATE preferences SET selected_categories = '[\"World\"]'")
+        # A direct SQL fixture edit is external to API write invalidation.
+        schedule.invalidate_schedule()
         self.assertEqual(1, len(due_sources()))
+
+    def test_schedule_and_status_reuse_one_real_query_and_publish_invalidates(self):
+        schedule.invalidate_schedule()
+        collector = SimpleNamespace(task=SimpleNamespace(done=lambda: False), inflight=set())
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(collector=collector)))
+        with patch.object(schedule, 'read_schedule', wraps=schedule.read_schedule) as reads:
+            self.assertEqual([self.feed['id']], [row['id'] for row in due_sources()])
+            self.assertEqual({'status': 'fetching'}, collection_status(request))
+            due_sources()
+            self.assertEqual(1, reads.call_count)
+            publish(self.feed, self.result())
+            self.assertEqual([], due_sources())
+            self.assertEqual({'status': 'idle'}, collection_status(request))
+            self.assertEqual(2, reads.call_count)
 
     def test_transaction_failure_preserves_due_state_and_no_articles(self):
         with db.get_conn() as conn:

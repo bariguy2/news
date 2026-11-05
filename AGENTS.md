@@ -93,6 +93,9 @@ The system uses:
 - Scheduling: FastAPI lifespan owns collection separately from APScheduler's
   ten-second summary recovery and five-minute retention jobs. Preference/manual
   refreshes make eligible sources due; retries/cooldowns cannot be bypassed.
+  PostgreSQL collection/status share a 30-second compact schedule snapshot, with
+  current-clock eligibility and after-commit write invalidation. Publication
+  revalidates live locked rows. Idle summary recovery uses one pending/style read.
   `AUTO_SUMMARY_LIMIT=0` retains on-demand summaries. A positive limit applies once
   per completed source sweep to its newest inserted stories. Summary workers
   close read transactions before network work and publish via short retried
@@ -162,6 +165,47 @@ Important invariants:
 - Keep the REST API client-agnostic for later mobile reuse.
 
 ## Current status
+
+### Reduce redundant background database reads (2026-11-05)
+
+In progress on isolated chunny22/backend: ingest/schedule.py reads compact
+feed/state/preference data in one query. PostgreSQL collector eligibility and
+empty-feed collection status share that snapshot for up to 30 seconds, using
+the existing bounded single-flight/generation-aware FeedCache implementation
+in an independent cache. Due times and origin cooldowns are evaluated against
+the current clock on every access. Returned feed dictionaries are copies.
+SQLite keeps uncached reads for immediate local/operator changes. Snapshot
+failures propagate and are not cached as idle/empty results.
+
+Preference writes, manual refresh, committed source publication (including 304
+and failure/cooldown updates), feed reset and initialization invalidate the
+snapshot. External writes reconcile at expiry on the next access. A collector
+tick still occurs every ten seconds and queued feeds adopt freshly read
+validators/URLs before dispatch. Publication combines preference/source/state
+reads into one live query, retaining PostgreSQL shared locks on preference and
+feed rows and the selection/enabled/URL/category guards. Manual refresh uses
+one fresh combined read and preserves its minimum gap/backoff/cooldown logic.
+No writer makes its update decisions from cached state.
+
+Summary-only recovery combines pending rows and saved style in one query,
+skips category reads and redundant commits, and starts no executor when idle.
+The ten-second durable recovery check, immediate API summary dispatch, five-minute
+retention, queue/rerun semantics and shutdown behavior remain. No schema or API
+response change is introduced. When integrating the separate account work,
+both the schedule input and live publication gate must use the onboarded-account
+category union in place of the current shared preference row.
+
+Added regressions for shared query counts, live due clocks, snapshot isolation,
+expiry/external writes, fresh manual refresh, validators and shared cooldowns,
+preference/reset/startup invalidation, missing/malformed preferences, failed
+loads, refreshed queued dispatch and one-read idle summary recovery. Existing
+real PostgreSQL tests now cover shared schedule/status reads, invalidation and
+the pending/style join. A direct SQL refill fixture explicitly clears the cache
+to distinguish operator edits from application invalidation. Automated execution
+remains pending GitHub CI under the user's instruction. Python AST syntax and
+git diff --check pass. No development/test processes were started, live database data
+changed or AI calls made. The requested dev session remains stopped and the
+separate account checkout is untouched.
 
 ### PostgreSQL feed filtering and scoring (2026-11-05)
 
