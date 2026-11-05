@@ -160,6 +160,32 @@ Important invariants:
 
 ## Current status
 
+### Hosted feed candidate cache (2026-11-04)
+
+On chunny22/backend, PostgreSQL-backed article lists reuse a 30-second
+process-local snapshot of candidate rows and discovery categories, bounded to
+32 query variants. Keys include database configuration and SQL filters, bound
+values, order and SQL limiting mode. Preferences, matching, tagging, final
+ranking and public-field projection still run per request. SQLite stays on
+its existing uncached path. The separate account feature must overlay personal
+state after this shared snapshot when integrated.
+
+Collection, retention, summary queuing/completion/failure, read/source-open
+updates and preference writes invalidate after commit. Identical concurrent
+loads are coalesced; failures are not cached and generation tracking prevents
+an in-flight stale load from repopulating the cache after invalidation.
+Other backend processes and external SQL/operator changes have bounded
+30-second freshness. Observing terminal summary progress also clears the cache
+so a published result from another worker is reflected in the next list.
+No cross-process cache service or schema change is added.
+
+Added CI regressions for expiry, empty results, bounded LRU entries, concurrent
+loads, invalidation races, query separation, API read/preference/summary updates,
+collection arrivals, completed summaries and retention. Python syntax and
+diff checks pass. Automated suites remain deferred to GitHub CI per user
+instruction. This isolated checkout has no running app or live database
+changes; the account feature remains in the original frontend checkout.
+
 ### Isolated PostgreSQL connection-pool work (2026-11-04)
 
 At the user's request, account login/database-bookmark work and earlier

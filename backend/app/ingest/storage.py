@@ -13,6 +13,7 @@ from app import db
 from app.config import RECENCY_WINDOW_HOURS
 from app.ingest.http import origin
 from app.ingest.identity import canonical_url
+from app.feed_cache import invalidate_feed
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +178,8 @@ def publish(feed, result, *, now=None, jitter=None):
     ids = db.write_transaction(transaction)
     if ids is None:
         return []
+    if result.entries:
+        invalidate_feed()
     committed_at = datetime.now(UTC).isoformat()
     try:
         # Commit acknowledgement is only known after the publication transaction.
@@ -196,4 +199,7 @@ def retain_recent(now=None):
             ((now - timedelta(hours=RECENCY_WINDOW_HOURS)).isoformat(),)).rowcount
         conn.execute('DELETE FROM feed_fetch_runs WHERE finished_at < ?', ((now - timedelta(days=7)).isoformat(),))
         return count
-    return db.write_transaction(transaction)
+    count = db.write_transaction(transaction)
+    if count:
+        invalidate_feed()
+    return count

@@ -12,6 +12,7 @@ from app import db
 from app.config import AUTO_SUMMARY_LIMIT, COLLECTION_CONCURRENCY, COLLECTION_TICK_SECONDS
 from app.ingest.http import FeedHTTP, FetchResult, origin, parse_body
 from app.ingest.storage import due_sources, publish
+from app.feed_cache import invalidate_feed
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ def queue_automatic(ids):
         for article in candidates[:AUTO_SUMMARY_LIMIT]:
             conn.execute("UPDATE articles SET summary_status = 'pending' WHERE id = ? AND summary_status = 'unrequested'", (article['id'],))
     db.write_transaction(transaction)
+    invalidate_feed()
 
 
 class Collector:

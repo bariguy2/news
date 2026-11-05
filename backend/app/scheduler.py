@@ -24,6 +24,7 @@ from app.summarize.service import Generation, summarize_text
 from app.summarize.versions import save_version
 from app.summarize.style import SummaryStyle
 from app.summary_progress import start_batch, update_article, finish_article, interrupt_batch
+from app.feed_cache import invalidate_feed
 
 
 logger = logging.getLogger(__name__)
@@ -210,6 +211,8 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
                     (article['id'],),
                 )
         conn.commit()
+        if new_article_ids or purged_count:
+            invalidate_feed()
 
         placeholders = ", ".join("?" for _ in categories)
         category_filter = f"AND category IN ({placeholders})" if fetch_feeds else ""
@@ -248,6 +251,7 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
                 result = ArticleResult(article_id, None, False, None)
 
             success = write_transaction(lambda writer: _save_article_result(writer, result))
+            invalidate_feed()
             if success:
                 summarized_count += 1
             else:

@@ -340,6 +340,12 @@ shows full content immediately with reduced motion. It makes no model calls.
 
 ### Step 9 — Headline feed
 
+PostgreSQL-backed lists reuse internal article/discovery candidates for up to
+30 seconds within each API process. Preferences and final interest/ranking
+logic still run on every request. In-process feed writes invalidate after
+commit; writes from another process are observed after expiry. Cached data
+retains the same public-field restrictions. SQLite remains uncached.
+
 `frontend/src/pages/Feed.jsx` displays selected-category headlines in all four
 states. Untouched stories offer **Summarize**, failures offer **Retry summary**,
 and completed cards open details. Incomplete cards retain original-source links.

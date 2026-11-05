@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 from app.db import get_conn
 from app.scheduler import run_pipeline
 from app.summarize.style import SummaryStyle
+from app.feed_cache import invalidate_feed
 
 
 router = APIRouter(prefix="/api/preferences", tags=["preferences"])
@@ -115,5 +116,6 @@ def update_preferences(
             """
         ).fetchone()
 
+    invalidate_feed()
     background_tasks.add_task(run_pipeline)
     return _preferences_response(row)

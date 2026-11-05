@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import FRONTEND_ORIGIN, COLLECTION_MODE
 from app.ingest.collector import Collector
 from app.db import close_pool, init_db, open_pool
+from app.feed_cache import invalidate_feed
 from app.routes.admin import router as admin_router
 from app.routes.articles import router as articles_router
 from app.routes.preferences import router as preferences_router
@@ -18,6 +19,7 @@ from app.scheduler import create_scheduler, stop_summary_dispatch
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize durable state and own the background scheduler lifecycle."""
+    invalidate_feed()
     await asyncio.to_thread(open_pool)
     try:
         init_db()

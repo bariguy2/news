@@ -641,6 +641,20 @@ existing connection lifecycle. After pulling this change, run
 `uv sync --locked` in `backend/` to install the locked pool dependency, then
 restart the API.
 
+For PostgreSQL-backed feeds, the API caches article candidates and discovery
+categories in memory for 30 seconds, with up to 32 query variants. Repeated
+polls reuse those snapshots while preferences, interest matching, topic tags
+and briefing ranking are evaluated on each request. API writes, collection,
+automatic summary queuing, summary completion/failure and retention invalidate
+the snapshots after commit. Concurrent identical requests share one load.
+The cache stores internal candidates, and public lists retain their existing
+field restrictions. SQLite reads keep their existing behavior.
+
+Each backend process owns its cache. Writes from another running backend,
+operator command or direct SQL become visible within the 30-second expiry.
+Account-specific state must continue to be applied after the shared snapshot
+when integrating the separate account feature.
+
 On Windows, copy `backend/.env.example` to `backend/.env`, replace the commented
 placeholder with the real URI, and start the API from `backend/` with:
 
