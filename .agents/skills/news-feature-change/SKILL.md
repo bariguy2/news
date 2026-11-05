@@ -10,6 +10,12 @@ and relevant entries in [architecture.md](../../../docs/architecture.md).
 Locate the source and existing tests for the requested behavior. Treat roadmap
 scope as design context; it does not authorize building adjacent future phases.
 
+For Supabase or shared PostgreSQL storage changes, use the
+[Supabase routing rules](../../../AGENTS.md#supabase-skills-and-mcp) before SQL or
+schema work. Load the applicable external skills; use MCP when current
+documentation or project access is needed. Preserve this repo's schema/startup
+migration workflow.
+
 Translate the request into observable behavior and identify affected contracts:
 
 - Feed inclusion: apply category, detailed-interest, publisher/date/search filters

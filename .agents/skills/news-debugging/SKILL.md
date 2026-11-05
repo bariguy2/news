@@ -10,6 +10,11 @@ Read [AGENTS.md](../../../AGENTS.md) and locate owners using
 [roadmap](../../../docs/plan_mvp.md). Begin with the reported symptom, expected
 behavior, current diff, and available logs or failing test artifacts.
 
+If evidence points to Supabase or PostgreSQL, follow the
+[Supabase routing rules](../../../AGENTS.md#supabase-skills-and-mcp) to select
+external skills and relevant MCP diagnostics. Confirm the target before project
+calls; a missing story alone is not evidence of a hosted-database failure.
+
 Find the first boundary where observed state differs from the intended contract:
 
 | Symptom | Useful distinctions and evidence |

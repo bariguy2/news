@@ -11,6 +11,12 @@ user explicitly requests local execution again. An instruction to verify or a
 README command alone does not lift that restriction. Skill/document validators
 and suitable non-executing syntax/static checks remain available locally.
 
+For PostgreSQL/Supabase checks, use the
+[Supabase routing rules](../../../AGENTS.md#supabase-skills-and-mcp): load the
+applicable external guidance and use available MCP only for evidence the task
+needs. Read-only MCP inspection does not prove migrations or write behavior;
+missing tools leave live checks pending, not permission to change the test policy.
+
 Map changed behavior to a small set of meaningful checks using
 [architecture test entry points](../../../docs/architecture.md#code-and-regression-entry-points).
 Read actual test fixtures and [.github/workflows/ci.yml](../../../.github/workflows/ci.yml)

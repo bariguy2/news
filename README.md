@@ -761,6 +761,12 @@ the Data API again. [Supabase workaround and rollback steps](https://supabase.co
 
 ## Optional Codex Supabase tools and skills
 
+For agents, the [Supabase decision table in AGENTS.md](AGENTS.md#supabase-skills-and-mcp)
+explains when to load each external skill, when MCP is useful, and how to handle
+unavailable integrations. The repository's feature-change, debugging, and
+verification skills link to that shared guidance; installation is not required
+for unrelated frontend or SQLite-only work.
+
 With Codex CLI and Node.js/npm (`npx`) on your PATH, run from the repository
 root in Bash (macOS/Linux, or Git Bash on Windows):
 
