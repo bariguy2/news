@@ -1,33 +1,26 @@
 # CLAUDE.md
 
-## Communication
+Use plain, concise English. Explain user-visible behavior and the relevant
+pipeline boundary; show code only when the user asks for it.
 
-Use plain, concise English. Explain user-visible behavior and where it occurs
-in the pipeline; show code only when the user asks for it.
+Read [AGENTS.md](AGENTS.md) for current rules, invariants, skill routing, and
+verification policy. Read the complete [roadmap](docs/plan_mvp.md) before
+implementing changes. [Architecture](docs/architecture.md) maps current code and
+tests; [README](README.md) owns setup and operating commands.
 
-## Repository guidance
+Choose the primary workflow using the AGENTS skill index. Documentation/skill
+audits use news-docs-maintenance, even without a diff; review alone does not
+authorize edits. Follow the index for exploration and verification requests,
+and use supporting skills only when needed. If this host does not discover `.agents/skills/`, open its `SKILL.md` directly. These are shared task
+instructions; no separate copy or agent-specific implementation is needed.
 
-Read [AGENTS.md](AGENTS.md) and the complete [product roadmap](docs/plan_mvp.md)
-before implementing changes.
-[README](README.md) owns setup, diagnostics, configuration, and test commands.
+Detailed interests strictly filter candidates before ranking/limits; publisher
+diversity ranks only eligible matches. Follow AGENTS for the remaining contracts.
+Application test suites and production builds run in GitHub CI unless the user
+explicitly requests local execution again. Historical local test commands and
+results do not override that rule.
 
-The app remains local and single-user: FastAPI, React/Vite, SQLite or backend-only
-Supabase PostgreSQL, and configurable hosted AI with optional Ollama. The source
-catalog feeds an independent bounded RSS collector. Persisted schedules and
-conditional requests support recovery and efficient checks. Summaries remain
-on demand, with durable requests, usage limits, and immutable published versions.
-Categories filter; detailed interests and publisher variety rank the web feed.
-Older API clients retain the default completed-first ordering; the web requests
-`sort=briefing`. Extracted full text and internal ranking inputs are never public.
-
-Use isolated data for tests and live collection observations. Preserve user-owned
-processes and credentials. Stop, reap, and verify every test process you start.
-Run focused tests and real integration checks appropriate to the changed behavior;
-do not claim acceptance from mocks or a successful build alone. Update AGENTS.md
-with actual verification and any unfinished work in the same implementation change.
-
-Follow the [plan lifecycle rule](AGENTS.md#plan-document-lifecycle): consolidate
-lasting behavior into maintained docs and delete a plan only after its entire
-required scope and acceptance checks are complete. Accounts, hosting, mobile
-delivery, event groups/source tabs, push acquisition, and news APIs are later
-roadmap work; do not introduce them speculatively.
+Update AGENTS Current status with implementation and verification changes.
+Follow its process ownership and plan lifecycle rules. Historical session records
+are available in [development history](docs/development-history.md) only when
+needed; do not load them as current operating instructions.
