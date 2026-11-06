@@ -8,8 +8,9 @@ requested extraction/AI -> shared FACTS and IMPACT summaries. FastAPI and React/
 use SQLite by default or backend-configured PostgreSQL. Groq is the default AI
 provider, with Gemini and optional Ollama alternatives.
 
-Accounts, always-on hosting, event groups/source tabs, and a mobile app are future
-roadmap scope. Build only the requested feature or phase. Article photography,
+Optional account access is in progress in this frontend checkout. Always-on
+hosting, event groups/source tabs, and a mobile app are future roadmap scope.
+Build only the requested feature or phase. Article photography,
 custom model training, and combined multi-source summaries remain outside the
 initial target; notifications are later. Team logos are an approved exception.
 
@@ -117,7 +118,7 @@ that remains pending. Setup belongs in [README](README.md#optional-codex-supabas
   Estimated progress reaches 100% only after successful publication.
 - `read_at` records a summary open; `original_opened_at` records a source open.
   Neither proves reading completion. Source opens do not request AI or mark a
-  summary read. Browser-local bookmarks are separate from both timestamps.
+  summary read. Bookmarks are separate from both timestamps.
 - Polling must not undo confirmed state, reorder existing cards during a visit,
   or disturb active scrolling. Preserve reduced motion, keyboard access, and
   source-link behavior when changing UI controls.
@@ -187,6 +188,24 @@ history. `docs/plan_mvp.md` remains active while the expanded product is unfinis
 completed local milestones do not justify deleting it.
 
 ## Current status
+
+### Frontend rebase and account work (2026-11-08)
+
+Rebased the account/bookmark and supplemental read-indicator changes on
+`chunny22/frontend` onto `origin/main` at `6ffd4f2`. The merged query
+and cache paths apply per-account read state after selecting the page. The
+collector uses the union of onboarded accounts' categories and verifies live
+selection before publication. Pending summary requests keep their saved style.
+Summary requests also keep the operator dashboard's queue metadata and
+worker correlation. The local dashboard retains independent operator access.
+Application suites for the combined changes await GitHub CI.
+
+The account work uses Supabase Auth to verify email/password sessions and maps
+the provider identity to an application-owned account ID. Personal preferences,
+read indicators, and bookmarks use private tables. Local mode keeps shared
+preferences and a shared database bookmark list. The feed reset keeps account
+data, and Profile offers an explicit import of browser bookmarks. See
+[account setup](README.md#account-sign-in-and-database-bookmarks).
 
 ### Local operator dashboard and activity accepted (2026-11-08)
 
@@ -293,6 +312,8 @@ reports remain evidence only for their recorded revisions and environments.
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |
+| Account login, database bookmarks, and read isolation | Frontend account change rebased onto `6ffd4f2` | Run backend, PostgreSQL, frontend and Chrome CI for the combined change. Verify registration/email confirmation, reset, and signed-in use in an authorized environment. | Before rebase, the new hosted tables had RLS enabled and missing/invalid credentials returned 401. The full signed-in flow and the rebased changes await verification. |
+| Supplemental original-source read-indicator coverage | Frontend account change rebased onto `6ffd4f2` | Run backend, frontend and Chrome CI for all badge combinations, keyboard navigation, and failure/retry. | The earlier PR #10 flow fix passed all four CI jobs in run `41007269039` at `1166935`. The supplemental tests were outside that run. |
 | Bookmarks and saved Profile | `9b90e84`, `f1e2bf5` | Verify save/remove/reload, source links, and retained metadata in frontend and Chrome CI on a revision containing these changes. | [Saved articles record](docs/development-history.md#saved-articles); current CI pending inspection. |
 | Publisher/date filters, oldest order, loading and empty interests | `064aed2` | Inspect backend/frontend/Chrome jobs covering filtering before limits, publisher eligibility, date bounds, loading failures, and empty states. Record tested SHA and successful relevant jobs. | [Filters](docs/development-history.md#publisher-and-publication-date-filters-2026-11-03), [publisher eligibility](docs/development-history.md#publisher-choices-follow-saved-interests-2026-11-03), [loading](docs/development-history.md#news-fetch-loading-screen-2026-11-01); current CI pending inspection. |
 | Chrome locator and bookmark keyboard fixes | `b8ba3a5` | Inspect Chrome CI containing the fixes; confirm exact heading selection and keyboard order pass. | [Earlier failing runs and fix](docs/development-history.md#chrome-e2e-selectors-after-loading-and-bookmarks); post-fix result pending inspection. |
@@ -302,7 +323,7 @@ reports remain evidence only for their recorded revisions and environments.
 | Worldwide coverage and five-minute freshness | Product goal; no accepted implementation revision | Measure source-to-feed delay and useful coverage against [Phase 1 acceptance](docs/plan_mvp.md#phase-1--broader-prompt-resilient-headline-collection), recording unknown timing honestly. | [Reduced local scope](docs/development-history.md#article-collection-plan-closed-after-scope-reduction-2026-10-27); broader goals unverified. |
 | Representative provider comparison and human review | Product follow-up; smoke evidence only | Complete 30–50 representative cases and human review; retain input/model/prompt identity, costs, and conclusions. | [Historical one-article smoke](docs/development-history.md#hosted-ai-and-automated-comparison-steps-13-2026-10-21); representative review pending. |
 
-Accounts, hosting, event grouping, and mobile delivery remain unimplemented
-[roadmap scope](docs/plan_mvp.md#product-delivery-phases--partial-implementation).
+Account acceptance remains open. Hosting, event grouping, and mobile delivery
+remain [roadmap scope](docs/plan_mvp.md#product-delivery-phases--partial-implementation).
 Inspect current processes before reporting runtime health; historical PIDs and
 permissions are not current evidence or authorization.

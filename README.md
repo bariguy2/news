@@ -186,6 +186,10 @@ an immediate pipeline refresh:
 ./scripts/reset-feed.sh
 ```
 
+With account authentication enabled, account preferences, reading history and
+bookmarks are retained. Collection resumes for saved account categories after
+restart. The onboarding reset applies to the legacy single-user preferences.
+
 This is a destructive full-feed reset of the **configured database**, including
 Supabase when `DATABASE_URL` is set. It uses the same `backend/.env` and exported
 variable precedence as the launcher. Every article is deleted and current
@@ -922,6 +926,54 @@ References: [Codex MCP registration](https://developers.openai.com/learn/docs-mc
 and [Supabase plugin and included skills](https://github.com/supabase-community/supabase-plugin).
 The plugin's upstream instructions also describe bundled MCP registration;
 this helper preserves the explicit registration that worked in this environment.
+
+## Account sign-in and database bookmarks
+
+For accounts, set these backend-only settings in `backend/.env`.
+
+```dotenv
+AUTH_MODE=supabase
+SUPABASE_AUTH_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
+```
+
+Set matching public settings in `frontend/.env`, then restart both dev servers.
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
+```
+
+Supabase Authentication must allow email/password sign-in. Add
+`http://localhost:5173` and `http://localhost:5173/reset-password` to
+Authentication → URL Configuration → Redirect URLs. Email confirmation stays
+enabled. Configure an SMTP provider in Supabase before opening registration to
+consumers. The built-in email service has delivery restrictions and rate limits.
+
+Supabase Auth owns credentials and sessions. FastAPI verifies bearer access
+tokens through the Auth user endpoint and maps the provider identity to an
+application-owned account UUID. Every account starts with fresh preferences and
+read status. Existing single-user rows are retained separately.
+The app uses the same REST API and private database schema for personal data.
+Changing the article database can leave Auth running on the original project.
+A future Auth migration can remap issuer/subject to the same account IDs.
+Keep the original Auth project active until a separate authentication migration.
+
+Accounts own `account_preferences`, `account_article_state` and `bookmarks`.
+Bookmarks retain title, publisher, URL and save time independently of article
+retention. Profile offers an explicit browser-bookmark import. Successful writes
+are idempotent, and a failed import retains the browser copy for retry.
+The feed reset command retains account preferences, personal state and bookmarks.
+Collection uses the union of account category choices. New summaries use the
+first requesting account's style snapshot and completed summaries remain shared.
+
+With authentication settings omitted, `AUTH_MODE=local` retains the original
+single-user development API and a shared database bookmark list.
+Use `AUTH_MODE=supabase` for account access. Missing provider settings in that
+mode prevent startup. The frontend requires both public Auth settings to show
+sign-in. Never use a secret or service-role key in frontend settings.
+Unit tests and Chrome fixtures use isolated local configuration or mocked Auth,
+with dedicated regressions for two-account isolation and rejected credentials.
 
 ## Verify
 

@@ -687,6 +687,22 @@ h1 {
 .story-bookmark:hover,
 .story-bookmark[aria-pressed="true"] { background: #edf2ed; }
 .story-bookmark:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.story-bookmark:disabled { opacity: 0.5; cursor: wait; }
+.auth-page { max-width: 34rem; margin-inline: auto; }
+.auth-form { display: grid; gap: 1rem; }
+.auth-form label { display: grid; gap: 0.4rem; font-weight: 650; }
+.auth-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.auth-actions, .profile-account { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.profile-import { margin-top: 1.25rem; }
 .story-bookmark-hint {
   position: absolute;
   right: 0;

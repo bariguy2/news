@@ -12,6 +12,7 @@ from app.scheduler import run_pipeline
 from app.summarize.style import SummaryStyle
 from app.feed_cache import invalidate_feed
 from app.ingest.schedule import invalidate_schedule
+from app.accounts import AccountDependency, preference_row
 
 
 router = APIRouter(prefix="/api/preferences", tags=["preferences"])
@@ -67,16 +68,10 @@ def _preferences_response(row: Mapping[str, object]) -> dict[str, object]:
 
 
 @router.get("", response_model=PreferencesResponse)
-def get_preferences() -> dict[str, object]:
-    """Return the single local user's persisted onboarding preferences."""
+def get_preferences(account: AccountDependency = None) -> dict[str, object]:
+    """Return the current user's persisted onboarding preferences."""
     with get_conn() as conn:
-        row = conn.execute(
-            """
-            SELECT selected_categories, onboarded, focused_interests, summary_style
-            FROM preferences
-            WHERE id = 1
-            """
-        ).fetchone()
+        row = preference_row(conn, account)
 
     if row is None:
         return {"onboarded": False, "selected_categories": [], "focused_interests": {},
@@ -88,6 +83,7 @@ def get_preferences() -> dict[str, object]:
 def update_preferences(
     preferences: PreferencesUpdate,
     background_tasks: BackgroundTasks,
+    account: AccountDependency = None,
 ) -> dict[str, object]:
     """Persist selected categories and mark onboarding complete."""
     selected_categories = json.dumps(preferences.selected_categories)
@@ -97,25 +93,21 @@ def update_preferences(
         if interests.topics
     })
     with get_conn() as conn:
-        conn.execute(
-            """
-            INSERT INTO preferences (id, selected_categories, onboarded, focused_interests, summary_style)
-            VALUES (1, ?, 1, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                selected_categories = excluded.selected_categories,
-                onboarded = 1,
-                focused_interests = excluded.focused_interests,
-                summary_style = excluded.summary_style
-            """,
-            (selected_categories, focused_interests, preferences.summary_style.model_dump_json()),
-        )
-        row = conn.execute(
-            """
-            SELECT selected_categories, onboarded, focused_interests, summary_style
-            FROM preferences
-            WHERE id = 1
-            """
-        ).fetchone()
+        if account:
+            conn.execute("""
+                INSERT INTO account_preferences(account_id, selected_categories, onboarded, focused_interests, summary_style)
+                VALUES (?, ?, 1, ?, ?)
+                ON CONFLICT(account_id) DO UPDATE SET selected_categories = excluded.selected_categories,
+                    onboarded = 1, focused_interests = excluded.focused_interests, summary_style = excluded.summary_style
+            """, (account.id, selected_categories, focused_interests, preferences.summary_style.model_dump_json()))
+        else:
+            conn.execute("""
+                INSERT INTO preferences (id, selected_categories, onboarded, focused_interests, summary_style)
+                VALUES (1, ?, 1, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET selected_categories = excluded.selected_categories,
+                    onboarded = 1, focused_interests = excluded.focused_interests, summary_style = excluded.summary_style
+            """, (selected_categories, focused_interests, preferences.summary_style.model_dump_json()))
+        row = preference_row(conn, account)
 
     invalidate_feed()
     invalidate_schedule()

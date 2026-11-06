@@ -9,12 +9,12 @@ import re
 import sqlite3
 from uuid import uuid4
 
-from app import db
+from app import config, db
 from app.config import RECENCY_WINDOW_HOURS
 from app.ingest.http import origin
 from app.ingest.identity import canonical_url
 from app.feed_cache import invalidate_feed
-from app.ingest.schedule import get_schedule, invalidate_schedule, parse_categories, read_schedule
+from app.ingest.schedule import account_categories, get_schedule, invalidate_schedule, parse_categories, read_schedule
 from app.telemetry import event, timed
 
 logger = logging.getLogger(__name__)
@@ -22,6 +22,8 @@ ENTRY_BATCH_SIZE = 150  # Six binds per discovery row stay below SQLite's 999-bi
 
 
 def selected_categories(conn, *, lock=False):
+    if config.AUTH_MODE == "supabase":
+        return account_categories(conn, lock=lock)
     suffix = ' FOR SHARE' if lock and not isinstance(conn, sqlite3.Connection) else ''
     row = conn.execute('SELECT selected_categories FROM preferences WHERE id = 1' + suffix).fetchone()
     return parse_categories(row['selected_categories']) if row else []
@@ -176,11 +178,18 @@ def publish(feed, result, *, now=None, jitter=None):
     jitter = random.uniform(0, 15) if jitter is None else jitter
     run_id = str(uuid4())
     def transaction(conn):
-        suffix = ' FOR SHARE OF f, p' if not isinstance(conn, sqlite3.Connection) else ''
-        current = conn.execute('''SELECT f.enabled, f.url, f.category, s.*, p.selected_categories
+        account_mode = config.AUTH_MODE == 'supabase'
+        if account_mode and feed['category'] not in account_categories(conn, lock=True):
+            return None
+        preference_column = '' if account_mode else ', p.selected_categories'
+        preference_join = '' if account_mode else 'JOIN preferences p ON p.id = 1'
+        lock = ''
+        if not isinstance(conn, sqlite3.Connection):
+            lock = ' FOR SHARE OF f' if account_mode else ' FOR SHARE OF f, p'
+        current = conn.execute(f'''SELECT f.enabled, f.url, f.category, s.*{preference_column}
             FROM feeds f JOIN feed_fetch_state s ON s.feed_id = f.id
-            JOIN preferences p ON p.id = 1 WHERE f.id = ?''' + suffix, (feed['id'],)).fetchone()
-        if (not current or feed['category'] not in parse_categories(current['selected_categories'])
+            {preference_join} WHERE f.id = ?{lock}''', (feed['id'],)).fetchone()
+        if (not current or (not account_mode and feed['category'] not in parse_categories(current['selected_categories']))
                 or not current['enabled'] or current['url'] != feed['url'] or current['category'] != feed['category']):
             return None
         ids, counts = store_entries(conn, feed, result.entries, result.started_at)

@@ -1,31 +1,51 @@
-import { useState } from 'react'
-
-const STORAGE_KEY = 'news.savedArticles'
+import { useEffect, useRef, useState } from 'react'
+import { getBookmarks, removeBookmark, saveBookmark } from './api.js'
 
 export default function useSavedArticles() {
-  const [articles, setArticles] = useState(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY))
-      return Array.isArray(saved) ? saved : []
-    } catch {
-      return []
-    }
-  })
+  const [articles, setArticles] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [pending, setPending] = useState({})
   const [error, setError] = useState('')
+  const active = useRef(false)
+  const inFlight = useRef(new Set())
 
-  function toggle(article) {
-    const { url, title, source } = article
-    const next = articles.some((saved) => saved.url === url)
-      ? articles.filter((saved) => saved.url !== url)
-      : [{ url, title, source }, ...articles]
+  useEffect(() => {
+    let current = true
+    active.current = true
+    async function load() {
+      try {
+        const saved = await getBookmarks()
+        if (current) setArticles(saved)
+      } catch {
+        if (current) setError('Could not load saved articles. Reload to try again.')
+      } finally {
+        if (current) setLoading(false)
+      }
+    }
+    load()
+    return () => { current = false; active.current = false }
+  }, [])
+
+  async function toggle(article) {
+    const { url } = article
+    if (loading || inFlight.current.has(url)) return
+    inFlight.current.add(url)
+    setPending((previous) => ({ ...previous, [url]: true }))
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-      setArticles(next)
+      const saved = articles.some((item) => item.url === url)
+      const result = saved ? await removeBookmark(url) : await saveBookmark(article)
+      if (!active.current) return
+      setArticles((previous) => saved
+        ? previous.filter((item) => item.url !== url)
+        : [result, ...previous.filter((item) => item.url !== result.url)])
       setError('')
     } catch {
-      setError('Could not update your saved articles in this browser.')
+      if (active.current) setError('Could not update saved articles. Please try again.')
+    } finally {
+      inFlight.current.delete(url)
+      if (active.current) setPending((previous) => ({ ...previous, [url]: false }))
     }
   }
 
-  return { articles, error, toggle }
+  return { articles, loading, pending, error, toggle }
 }

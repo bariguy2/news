@@ -30,6 +30,7 @@ export default defineConfig({
       command: `${backendPython} ../backend/tests/e2e_server.py`,
       url: `${backendURL}/api/categories`,
       env: {
+        AUTH_MODE: 'local',
         FRONTEND_ORIGIN: frontendURL,
         NEWS_E2E_BACKEND_PORT: backendPort,
       },
@@ -40,6 +41,8 @@ export default defineConfig({
       command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort} --strictPort`,
       url: frontendURL,
       env: {
+        VITE_SUPABASE_URL: '',
+        VITE_SUPABASE_PUBLISHABLE_KEY: '',
         VITE_API_BASE: backendURL,
       },
       reuseExistingServer: false,

@@ -5,12 +5,12 @@ from datetime import date, datetime, timezone
 import json
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.db import get_conn, PostgresConnection
 from app.feed_query import select_articles, select_publishers
-from app.ingest.storage import selected_categories
+from app.ingest.schedule import parse_categories
 from app.interests import (
     build_interest_filters,
     matches_interests,
@@ -23,9 +23,11 @@ from app.summary_progress import get_article_progress
 from app.ranking import rank_articles
 from app.feed_cache import cached_candidates, invalidate_feed
 from app.telemetry import event
+from app.accounts import AccountDependency, article_state, article_states, preference_row, require_account
+from app.summarize.style import SummaryStyle
 
 
-router = APIRouter(prefix="/api", tags=["articles"])
+router = APIRouter(prefix="/api", tags=["articles"], dependencies=[Depends(require_account)])
 
 
 class ArticleTag(BaseModel):
@@ -118,6 +120,7 @@ def list_articles(
     published_on: date | None = None,
     published_from: date | None = None,
     published_to: date | None = None,
+    account: AccountDependency = None,
 ) -> list[dict[str, object]]:
     """Return headlines and their summary state, optionally filtered."""
     categories = list(
@@ -156,7 +159,7 @@ def list_articles(
         order = "published_at ASC NULLS LAST, id ASC"
 
     with get_conn() as conn:
-        preferences = conn.execute("SELECT focused_interests FROM preferences WHERE id = 1").fetchone()
+        preferences = preference_row(conn, account)
         filters = build_interest_filters(preferences["focused_interests"]) if preferences else {}
         interests = read_interests(preferences["focused_interests"]) if preferences else {}
         if isinstance(conn, PostgresConnection):
@@ -164,53 +167,62 @@ def list_articles(
                          limit, tuple(categories), json.dumps(interests, sort_keys=True))
             rows = cached_candidates(cache_key, lambda: select_articles(
                 conn, where, parameters, categories, filters, interests, sort, order, limit))
-            # Tags still use the exact source matcher on just the selected page.
-            return [{**{key: row[key] for key in ArticleListItem.model_fields if key != 'subcategory_tags'},
-                     'subcategory_tags': subcategory_tags(row, interests)} for row in rows]
-        # Both strict matching and briefing ranking must precede the public limit.
-        limit_in_sql = not filters and sort != 'briefing'
-        if limit_in_sql:
-            parameters.append(limit)
-        def load_candidates():
-            rows = conn.execute(
-                f"""
-                SELECT id, title, source, category, published_at, url, summary_status, read_at, original_opened_at,
-                       raw_excerpt, COALESCE((SELECT publisher_key FROM feeds WHERE feeds.id = articles.feed_id), source) AS publisher_key
-                FROM articles
-                WHERE {' AND '.join(where)}
-                ORDER BY {order}
-                {'LIMIT ?' if limit_in_sql else ''}
-                """,
-                parameters,
-            ).fetchall()
-            return [dict(row) for row in rows], article_memberships(conn)
+            result = [dict(row, subcategory_tags=subcategory_tags(row, interests)) for row in rows]
+        else:
+            # Both strict matching and briefing ranking must precede the public limit.
+            limit_in_sql = not filters and sort != 'briefing'
+            if limit_in_sql:
+                parameters.append(limit)
 
-        cache_key = (tuple(where), tuple(parameters), order, limit_in_sql)
-        rows, membership = cached_candidates(cache_key, load_candidates)
-        requested_categories = set(categories)
-        result = []
-        for row in rows:
-            article = dict(row)
-            text = source_text(article)
-            matching_categories = matching_article_categories(article, membership, requested_categories, filters, text)
-            if not matching_categories:
-                continue
-            article['categories'] = matching_categories
-            article['subcategory_tags'] = subcategory_tags(article, interests, text=text)
-            result.append(article)
-            if sort != 'briefing' and len(result) == limit:
-                break
-        if sort == 'briefing':
-            result = rank_articles(result, interests, limit)
+            def load_candidates():
+                rows = conn.execute(
+                    f"""
+                    SELECT id, title, source, category, published_at, url, summary_status, read_at, original_opened_at,
+                           raw_excerpt, COALESCE((SELECT publisher_key FROM feeds WHERE feeds.id = articles.feed_id), source) AS publisher_key
+                    FROM articles
+                    WHERE {' AND '.join(where)}
+                    ORDER BY {order}
+                    {'LIMIT ?' if limit_in_sql else ''}
+                    """,
+                    parameters,
+                ).fetchall()
+                return [dict(row) for row in rows], article_memberships(conn)
+
+            cache_key = (tuple(where), tuple(parameters), order, limit_in_sql)
+            rows, membership = cached_candidates(cache_key, load_candidates)
+            requested_categories = set(categories)
+            result = []
+            for row in rows:
+                article = dict(row)
+                text = source_text(article)
+                matching_categories = matching_article_categories(article, membership, requested_categories, filters, text)
+                if not matching_categories:
+                    continue
+                article['categories'] = matching_categories
+                article['subcategory_tags'] = subcategory_tags(article, interests, text=text)
+                result.append(article)
+                if sort != 'briefing' and len(result) == limit:
+                    break
+            if sort == 'briefing':
+                result = rank_articles(result, interests, limit)
+
+        if account is not None:
+            # Personal state is fetched for this page and never stored in the shared cache.
+            states = article_states(conn, account, (article['url'] for article in result))
+            for article in result:
+                state = states.get(article['url'], {})
+                article.update(read_at=state.get("read_at"), original_opened_at=state.get("original_opened_at"))
     # Internal ranking and matching inputs must never escape public responses.
     fields = ArticleListItem.model_fields
     return [{key: row[key] for key in fields} for row in result]
 
 
 @router.post("/articles/{article_id}/read", response_model=ReadStatus)
-def mark_article_read(article_id: int) -> dict[str, str]:
+def mark_article_read(article_id: int, account: AccountDependency = None) -> dict[str, str]:
     """Persist the first summary open without changing the summary state."""
     with get_conn() as conn:
+        if account:
+            return record_account_open(conn, account, article_id, "read_at")
         row = conn.execute(
             """
             UPDATE articles SET read_at = COALESCE(read_at, ?)
@@ -225,9 +237,11 @@ def mark_article_read(article_id: int) -> dict[str, str]:
 
 
 @router.post("/articles/{article_id}/original-opened", response_model=OriginalOpenStatus)
-def mark_original_opened(article_id: int) -> dict[str, str]:
+def mark_original_opened(article_id: int, account: AccountDependency = None) -> dict[str, str]:
     """Record a source-link open independently of summary reading or generation."""
     with get_conn() as conn:
+        if account:
+            return record_account_open(conn, account, article_id, "original_opened_at")
         row = conn.execute(
             """
             UPDATE articles SET original_opened_at = COALESCE(original_opened_at, ?)
@@ -241,21 +255,44 @@ def mark_original_opened(article_id: int) -> dict[str, str]:
     return dict(row)
 
 
+def record_account_open(conn, account, article_id, field):
+    # Field is chosen only by the two handlers above.
+    article = conn.execute("SELECT url FROM articles WHERE id = ?", (article_id,)).fetchone()
+    if article is None:
+        raise HTTPException(404, "Article not found")
+    row = conn.execute(f"""
+        INSERT INTO account_article_state(account_id, article_url, {field}) VALUES (?, ?, ?)
+        ON CONFLICT(account_id, article_url) DO UPDATE
+        SET {field} = COALESCE(account_article_state.{field}, excluded.{field})
+        RETURNING {field}
+    """, (account.id, article["url"], datetime.now(timezone.utc).isoformat())).fetchone()
+    return dict(row)
+
+
 @router.post("/articles/{article_id}/summarize", response_model=SummaryRequest)
-def request_summary(article_id: int, background_tasks: BackgroundTasks, regenerate: bool = False, request: Request = None) -> dict[str, str]:
+def request_summary(
+    article_id: int,
+    background_tasks: BackgroundTasks,
+    regenerate: bool = False,
+    request: Request = None,
+    account: AccountDependency = None,
+) -> dict[str, str]:
     """Queue once. Regeneration is an operator-only CLI action."""
     if regenerate:
         raise HTTPException(status_code=403, detail="Regeneration is restricted to the operator command")
     eligible = ['unrequested', 'failed']
     placeholders = ', '.join('?' for _ in eligible)
     with get_conn() as conn:
+        preferences = preference_row(conn, account)
+        style = preferences["summary_style"] if preferences else SummaryStyle().model_dump_json()
         queued = conn.execute(
             f"""
-            UPDATE articles SET summary_status = 'pending', summary_requested_at = ?, summary_request_id = ?
+            UPDATE articles SET summary_status = 'pending', summary_requested_at = ?, summary_request_id = ?,
+                requested_summary_style = ?
             WHERE id = ? AND summary_status IN ({placeholders})
             RETURNING id
             """,
-            (datetime.now(timezone.utc).isoformat(), uuid4().hex, article_id, *eligible),
+            (datetime.now(timezone.utc).isoformat(), uuid4().hex, style, article_id, *eligible),
         ).fetchone()
         row = conn.execute(
             "SELECT summary_status FROM articles WHERE id = ?", (article_id,)
@@ -275,7 +312,7 @@ def request_summary(article_id: int, background_tasks: BackgroundTasks, regenera
 
 
 @router.get("/articles/{article_id}", response_model=ArticleDetail)
-def get_article(article_id: int) -> dict[str, object]:
+def get_article(article_id: int, account: AccountDependency = None) -> dict[str, object]:
     """Return one completed article summary without pipeline-only full text."""
     with get_conn() as conn:
         row = conn.execute(
@@ -287,11 +324,13 @@ def get_article(article_id: int) -> dict[str, object]:
             """,
             (article_id,),
         ).fetchone()
-        preferences = conn.execute("SELECT focused_interests FROM preferences WHERE id = 1").fetchone()
+        preferences = preference_row(conn, account)
+        state = article_state(conn, account, row["url"]) if row else {}
 
     if row is None:
         raise HTTPException(status_code=404, detail="Article not found")
     article = dict(row)
+    article.update(state)
     interests = read_interests(preferences["focused_interests"]) if preferences else {}
     article["subcategory_tags"] = subcategory_tags(row, interests)
     del article["raw_excerpt"]
@@ -309,13 +348,13 @@ def list_categories() -> list[str]:
 
 
 @router.get('/publishers', response_model=list[str])
-def list_publishers() -> list[str]:
+def list_publishers(account: AccountDependency = None) -> list[str]:
     """Return enabled sources with articles eligible for the saved briefing."""
     with get_conn() as conn:
-        categories = set(selected_categories(conn))
+        preferences = preference_row(conn, account)
+        categories = set(parse_categories(preferences['selected_categories'])) if preferences else set()
         if not categories:
             return []
-        preferences = conn.execute('SELECT focused_interests FROM preferences WHERE id = 1').fetchone()
         filters = build_interest_filters(preferences['focused_interests']) if preferences else {}
         if isinstance(conn, PostgresConnection):
             names = select_publishers(conn, sorted(categories), filters)

@@ -65,7 +65,8 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual({"feeds", "articles", "preferences", "summary_versions", "ai_budgets", "ai_attempts",
                           "feed_fetch_state", "feed_fetch_runs", "article_discoveries", "dashboard_workers",
                           "dashboard_requests", "dashboard_events", "dashboard_totals", "dashboard_actions",
-                          "activity_sessions", "activity_views", "activity_events"}, tables)
+                          "activity_sessions", "activity_views", "activity_events", "accounts",
+                          "account_preferences", "account_article_state", "bookmarks"}, tables)
         self.assertIn("idx_articles_published", indexes)
         self.assertIn("idx_articles_category", indexes)
         self.assertEqual(len(db.STARTER_FEEDS), len(feeds))
@@ -336,7 +337,7 @@ class PostgresDatabaseTests(unittest.TestCase):
         self.assertTrue(any("CREATE TABLE IF NOT EXISTS news.articles" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS read_at" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS original_opened_at" in query for query in queries))
-        self.assertEqual(17, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
+        self.assertEqual(21, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS focused_interests" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS summary_style" in query for query in queries))
         self.assertEqual(len(db.STARTER_FEEDS), sum("INSERT INTO feeds" in query for query in queries))

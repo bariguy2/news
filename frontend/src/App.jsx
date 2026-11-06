@@ -8,15 +8,30 @@ import Profile from './pages/Profile.jsx'
 import NewsLoading from './components/NewsLoading.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import ActivityNotice from './components/ActivityNotice.jsx'
+import SignIn from './pages/SignIn.jsx'
+import { authClient, useAuth } from './auth.js'
 
 
 function App() {
   const location = useLocation()
   if (location.pathname === '/admin') return <Dashboard />
-  return <><ReaderApp /><ActivityNotice /></>
+  return <ReaderApp />
 }
 
 function ReaderApp() {
+  const auth = useAuth()
+  if (auth.loading) return <main className="feed-page"><NewsLoading /></main>
+  if (authClient && !auth.session) return <SignIn initialError={auth.error} />
+  if (authClient && window.location.pathname === '/reset-password') return <SignIn recovery />
+  return (
+    <>
+      <SignedInApp key={auth.session?.user.id ?? 'local'} user={auth.session?.user} />
+      <ActivityNotice />
+    </>
+  )
+}
+
+function SignedInApp({ user }) {
   const [preferences, setPreferences] = useState(null)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -83,7 +98,7 @@ function ReaderApp() {
       />
       <Route
         path="/profile"
-        element={preferences.onboarded ? <Profile /> : <Navigate to="/onboarding" replace />}
+        element={preferences.onboarded ? <Profile user={user} /> : <Navigate to="/onboarding" replace />}
       />
       <Route
         path="/article/:id"

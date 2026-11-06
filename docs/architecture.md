@@ -150,15 +150,18 @@ public APIs do not expose the columns. SQLite retains Python matching/ranking.
 query variants, including interests and all browsing controls. Concurrent loads
 coalesce; after-commit writes invalidate, and generation tracking prevents stale
 loads repopulating invalidated data. External writes reconcile on expiry. Public
-field projection remains separate; future account state must be overlaid with
-account preferences included in query keys.
+field projection remains separate. The account implementation includes focused
+preferences in query keys and overlays personal read markers after selecting
+the page, so shared cache entries contain no personal read state.
 
 `backend/app/ingest/schedule.py` uses a separate compact PostgreSQL schedule
 snapshot shared by collection/status, with the same 30-second bound. Known due
 and cooldown times use the current clock on every access. Publication revalidates
 live locked source/selection rows; writers never decide updates from cached data.
-SQLite uses fresh combined reads. Summary recovery joins pending requests/style
-once and starts no workers when idle; job intervals and durable queues remain.
+SQLite uses fresh reads. In account mode, eligibility uses the union of
+onboarded accounts' categories and status reports work for the current account.
+Summary recovery joins pending requests/style once, uses per-request style
+snapshots where present, and starts no workers when idle.
 
 The collector batches original/canonical URL lookups and source sightings in
 chunks of up to 150. It reuses IDs, resolves concurrent insert conflicts, and
@@ -180,9 +183,10 @@ for recorded implementation evidence, not current runtime health.
   placeholder represents briefing order. Search and applied filters survive
   summary navigation in app memory, not a full reload.
 - Save is available on feed cards in every state and on summary details.
-  `useSavedArticles.js` stores public title/source/URL in browser local storage.
-  Profile lists originals and supports removal. It does not store summary text,
-  provide accounts, or sync devices. Saved links survive article retention;
+  `useSavedArticles.js` uses the bookmark API to store title, source, and URL in
+  the database. Profile lists originals, supports removal, and can import prior
+  browser bookmarks. Account mode isolates bookmarks by account, while local
+  mode shares one list. Saved links survive article retention;
   backend details still require an existing completed article.
 - Initial feed requests show NewsLoading. An empty unsearched list checks
   collection status; fetching, idle with no interest matches, unavailable, and
@@ -361,8 +365,8 @@ The local `/admin` React route bypasses preference-gated reader initialization.
 `pages/Dashboard.jsx` presents service health and aggregate activity with visible-tab
 polling, stale/error states, accessible chart data tables, and reviewed recovery
 controls. `routes/operator.py` owns `/api/operator/*`; `operator_auth.py` provides
-loopback-restricted password/session/CSRF authorization independently of future
-reader accounts. The public `/api/refresh` and reader article contracts remain.
+loopback-restricted password/session/CSRF authorization independently of
+optional reader accounts. The public `/api/refresh` and reader article contracts remain.
 
 `dashboard_reports.py` composes bounded read-only diagnostics, existing AI
 accounting, new worker/request observations and daily aggregates. Reports never
@@ -392,13 +396,13 @@ Eight additional private tables are maintained in both schema files:
 | `activity_events` | Event and daily-count deduplication; cascades on session removal |
 
 PostgreSQL tables remain in the private `news` schema with RLS enabled; browser
-clients access FastAPI rather than database tables. No account ownership policy
-or hosted authentication is introduced. Idempotent startup creates these tables
+clients access FastAPI rather than database tables. Reporting uses no reader
+account IDs or hosted authentication. Idempotent startup creates these tables
 without rewriting existing articles, summaries, preferences or AI accounting.
 
 `activity.py` accepts a strictly bounded event vocabulary under `/api/activity`.
 `activity.js`, `ActivityNotice`, Detail and source-link hooks record browser
-activity separately from shared `read_at`/`original_opened_at`. Summary requests
+activity separately from reader `read_at`/`original_opened_at`. Summary requests
 are counted at the existing accepted server mutation, with an optional anonymous
 session/event header. The reader response body is unchanged. Viewing time is
 foreground exposure, not verified attention; timestamp caps, server-side session
