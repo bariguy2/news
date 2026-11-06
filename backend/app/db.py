@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from app.config import DATABASE_URL, DB_PATH, DB_POOL_MAX_SIZE
+from app.telemetry import timed, event
 
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
@@ -72,6 +73,10 @@ def close_pool() -> None:
 class ClosingConnection(sqlite3.Connection):
     """Finish the transaction and release the file on context exit."""
 
+    def execute(self, query, parameters=()):
+        with timed('database_query', quiet=True):
+            return super().execute(query, parameters)
+
     def __exit__(self, *args):
         try:
             return super().__exit__(*args)
@@ -98,7 +103,8 @@ class PostgresConnection:
 
     def execute(self, query: str, parameters=()):
         # Application queries use ? bind markers; psycopg expects %s.
-        return self.connection.execute(query.replace("?", "%s"), parameters)
+        with timed('database_query', quiet=True):
+            return self.connection.execute(query.replace("?", "%s"), parameters)
 
     def commit(self):
         self.connection.commit()
@@ -126,6 +132,7 @@ def write_transaction(operation):
                 raise
             if attempt == 2:
                 raise
+            event('database_retry', attempt=attempt + 1, error_type=type(exc).__name__)
             sleep(0.05 * 2 ** attempt)
 
 
@@ -134,8 +141,10 @@ def get_conn() -> DatabaseConnection:
     if DATABASE_URL:
         if _pool is not None:
             lease = _pool.connection()
-            return PostgresConnection(lease.__enter__(), lease=lease)
-        connection = psycopg.connect(**_connection_options())
+            with timed('database_acquire', quiet=True):
+                return PostgresConnection(lease.__enter__(), lease=lease)
+        with timed('database_acquire', quiet=True):
+            connection = psycopg.connect(**_connection_options())
         try:
             # The private schema is not exposed by Supabase's Data API.
             connection.execute("SET search_path TO news, public")
@@ -145,7 +154,8 @@ def get_conn() -> DatabaseConnection:
         return PostgresConnection(connection)
 
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, factory=ClosingConnection)
+    with timed('database_acquire', quiet=True):
+        conn = sqlite3.connect(DB_PATH, factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn

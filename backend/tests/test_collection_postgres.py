@@ -18,6 +18,27 @@ from app.routes.admin import collection_status
 
 @unittest.skipUnless(os.environ.get('NEWS_TEST_POSTGRES_URL'), 'no PostgreSQL test connection configured')
 class CollectionPostgresTests(unittest.TestCase):
+    def test_diagnostic_connection_is_read_only_and_time_bounded(self):
+        from app.diagnostics import readonly_connection
+        # Separate test-server session; no permanent tables or application startup.
+        with readonly_connection() as conn:
+            self.assertEqual('on', conn.execute('SHOW transaction_read_only').fetchone()['transaction_read_only'])
+            self.assertEqual('5s', conn.execute('SHOW statement_timeout').fetchone()['statement_timeout'])
+            self.assertEqual('1s', conn.execute('SHOW lock_timeout').fetchone()['lock_timeout'])
+
+    def test_operator_reports_use_postgres_without_writes_or_content_output(self):
+        from app.diagnostics import health, explain
+        article_id = publish(self.feed, self.result())[0]
+        with db.get_conn() as conn:
+            conn.execute('SET TRANSACTION READ ONLY')
+            self.assertEqual('on', conn.execute('SHOW transaction_read_only').fetchone()['transaction_read_only'])
+            report = health(conn)
+            self.assertEqual(1, report['article_status_counts']['unrequested'])
+            self.assertTrue(explain(conn, article_id)['eligible'])
+            self.assertEqual(['publisher_not_matched'], explain(conn, article_id, publisher='other')['reasons'])
+            self.assertEqual(['search_not_matched'], explain(conn, article_id, q='%')['reasons'])
+            self.assertNotIn('PostgreSQL fixture', str(report))
+
     def setUp(self):
         self.enterContext(patch.object(db, 'DATABASE_URL', os.environ['NEWS_TEST_POSTGRES_URL']))
         self.raw = db.get_conn().connection

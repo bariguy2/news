@@ -50,6 +50,25 @@ class IsolatedDatabase:
 
 
 class StorageTests(IsolatedDatabase, unittest.TestCase):
+    def test_publication_logs_committed_counts_and_backoff_without_source_content(self):
+        from app import telemetry
+        with self.assertLogs('app.events', level='INFO') as logs:
+            ids = publish(self.feed, self.result(outcome='partial', status=200), jitter=0)
+        record = next(r for r in logs.records if r.news_event == 'feed_published')
+        with db.get_conn() as conn:
+            run = conn.execute('SELECT * FROM feed_fetch_runs WHERE id = ?',
+                               (record.news_fields['run_id'],)).fetchone()
+        self.assertEqual(1, record.news_fields['inserted'])
+        self.assertEqual(120, record.news_fields['retry_seconds'])
+        self.assertEqual('partial', run['outcome'])
+        self.assertEqual(1, len(ids))
+        self.assertNotIn('publisher.example', telemetry.SafeFormatter().format(record))
+        with patch('app.ingest.storage.db.write_transaction', side_effect=RuntimeError('storage failed')), \
+             self.assertLogs('app.events', level='INFO') as failed:
+            with self.assertRaises(RuntimeError):
+                publish(self.feed, self.result())
+        self.assertFalse(any(r.news_event == 'feed_published' for r in failed.records))
+
     def setUp(self):
         self.setup_database()
 

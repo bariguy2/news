@@ -10,6 +10,7 @@ LOG_DIR="$REPO_ROOT/logs"
 BACKEND_PID_FILE="$RUN_DIR/backend.pid"
 FRONTEND_PID_FILE="$RUN_DIR/frontend.pid"
 BACKEND_LOG="$LOG_DIR/backend.log"
+BACKEND_STARTUP_LOG="$LOG_DIR/backend-startup.log"
 FRONTEND_LOG="$LOG_DIR/frontend.log"
 OLLAMA_LOG="$LOG_DIR/ollama.log"
 
@@ -155,14 +156,20 @@ printf 'Starting backend...\n'
 (
     cd "$REPO_ROOT/backend"
     # Let python-dotenv parse credentials; never source them as shell code.
-    set -- app.main:app --port 8000
+    set -- app.main:app --port 8000 --log-config app/logging.json --no-access-log
     if [[ -f .env ]]; then
         set -- "$@" --env-file .env
     fi
-    nohup .venv/bin/uvicorn "$@" >"$BACKEND_LOG" 2>&1 &
+    # Normal output is rotated by the Python handler. Keep bootstrap failures
+    # separately so a shell file descriptor cannot keep writing an old rotation.
+    if [[ -f "$BACKEND_STARTUP_LOG" ]] && [[ $(wc -c <"$BACKEND_STARTUP_LOG") -ge 1048576 ]]; then
+        mv -f "$BACKEND_STARTUP_LOG" "$BACKEND_STARTUP_LOG.1"
+    fi
+    nohup .venv/bin/uvicorn "$@" >>"$BACKEND_STARTUP_LOG" 2>&1 &
     printf '%s\n' "$!" >"$BACKEND_PID_FILE"
 )
 if ! wait_for_url "http://localhost:8000/api/categories" "$BACKEND_WAIT_ATTEMPTS" "$BACKEND_PID_FILE"; then
+    tail -n 20 "$BACKEND_STARTUP_LOG" >&2 || true
     show_startup_failure "Backend" "$BACKEND_LOG"
 fi
 

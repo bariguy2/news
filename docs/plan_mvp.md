@@ -140,6 +140,12 @@ page/schedule caches and a connection pool; browser polling pauses in hidden
 tabs. See the [current architecture](architecture.md#postgresql-query-and-connection-behavior)
 for these implemented changes and their verification limits.
 
+Backend debugging now has rotating structured logs and bounded, read-only health
+and article-filter explanations. See [diagnostic operations](../README.md#backend-logging-and-debugging).
+These expose operation outcomes and known timings; they do not establish live
+availability, queue latency or the five-minute source-to-feed target. Acceptance
+for this addition remains tracked in AGENTS Current status.
+
 The current data path is:
 
 `Selected-category concurrent RSS -> stored headlines -> category/interest-ranked REST feed -> requested extraction/AI -> saved summary/version`
@@ -289,6 +295,12 @@ chosen mobile platforms and unreliable connections before calling mobile deliver
 complete. Notifications are a later phase, not a prerequisite for this release.
 
 ## Open implementation decisions and follow-up work
+
+The [admin dashboard and product analytics plan](plan_admin_dashboard_analytics.md)
+is deferred until after the debugging changes are pushed. It covers operator
+visibility first, then account-dependent activity tracking and product analytics.
+It is planning scope only and must be removed after its agreed work and acceptance
+checks are complete, following the repository plan lifecycle.
 
 - Source catalog/acquisition methods, publisher coverage targets, and operating
   budget. Free sources are preferred; hosting and AI costs are separate decisions.

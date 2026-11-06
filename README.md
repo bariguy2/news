@@ -41,6 +41,7 @@ the repository root.
 | `python -m app.ingest.manage verify` (optional `--extract-sample`) | Uses the source catalog, no database initialization/article writes; `--output` writes a report. | Contacts feeds and optionally an article; no AI calls or continuing service. |
 | `python -m app.ingest.manage observe --database PATH --seconds N` | Forces SQLite at the explicit isolated path, initializes it, saves all-category preferences by default, collects and retains data. `--resume` reuses that observation database. | Live feed requests for the bounded observation; no AI. Collector workers close on exit. |
 | `python -m app.summarize.manage usage` | Loads backend dotenv and calls `init_db()` before reading usage: can create/migrate/seed the configured database and archive legacy summaries. | May connect to PostgreSQL; no model calls or worker started. It is not a strictly read-only diagnostic. |
+| `python -m app.diagnostics health` / `explain ARTICLE_ID` | Loads backend dotenv; reads an existing database in a read-only transaction. Never initializes storage or creates a missing SQLite file. | May connect to configured PostgreSQL; no feeds, models, migrations, workers or API requests. |
 | `python -m app.summarize.manage regenerate ID` | Same initialization, then queues a replacement in the configured database. | No worker launched by the CLI; the running backend later extracts/generates and records usage. |
 | `python -m app.summarize.benchmark export` | Initializes the configured database, then exports private stored source text to the requested file. | May connect to PostgreSQL; no model calls. |
 | `python -m app.summarize.benchmark run` | Initializes the configured database, reserves/settles evaluation usage there, and writes comparison artifacts and a lock in the output directory. | Calls configured providers/evaluator; bounded foreground work. Separate output files do not isolate database accounting. |
@@ -105,7 +106,7 @@ Run these commands in two separate PowerShell terminals from the repository root
 ```powershell
 # Terminal 1
 cd backend
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000 --env-file .env
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000 --env-file .env --log-config app/logging.json --no-access-log
 
 # Terminal 2
 cd frontend
@@ -222,7 +223,7 @@ terminal. Start the REST API and background pipeline:
 
 ```sh
 cd backend
-.venv/bin/uvicorn app.main:app --reload --port 8000 --env-file .env
+.venv/bin/uvicorn app.main:app --port 8000 --env-file .env --log-config app/logging.json --no-access-log
 ```
 
 Start the web interface:
@@ -526,6 +527,94 @@ Tracking lives in memory for the current single-process backend. After a
 restart, persisted pending work resumes from a fresh estimate; completed and
 failed states remain authoritative in the database.
 
+## Backend logging and debugging
+
+`scripts/start.sh` configures metadata-only JSON logs in `logs/backend.log`.
+Each file is limited to 5 MiB, with five backups (`backend.log.1` through `.5`).
+Existing entries survive restarts until rotation removes the oldest backup.
+The supported file-logging setup has one backend process; do not combine it with
+Uvicorn `--workers` or `--reload`. The direct-start commands below/above use the
+same `app/logging.json` configuration.
+
+Set `NEWS_LOG_LEVEL=DEBUG`, `INFO` (default), `WARNING`, or `ERROR` in
+`backend/.env`, then restart the backend to apply it. `NEWS_LOG_FILE` optionally
+selects another file; use an absolute path. Configuration does not require a
+database migration or a new dependency.
+
+Normal logs include startup/shutdown, pending work dispatch, summary requests,
+extraction/fallback, AI attempts/retries, validation outcomes, and committed summary
+and feed results. Successful publication is recorded only after its transaction
+commits. Feed events include inserted/duplicate/rejected/changed counts and the
+next polling/backoff delay. Request and database operations taking at least one
+second produce warnings; ordinary request/query timings are DEBUG-only to reduce
+polling noise. Query timing measures `execute`, not later cursor consumption;
+stage timings cover the wider operation.
+
+Use `article_id` to connect summary requests and processing across restarts.
+Each processing attempt has a new `operation_id`, copied into worker threads;
+`attempt_id` joins to existing AI accounting and `run_id` to feed fetch history.
+Routed responses include a generated `X-Request-ID`; an unhandled failure before
+response headers may leave that ID available only in the log. Response duration ends when
+the body is sent, before background summaries run. The request ID connects API
+events, while article identity connects later/recovered background work. A
+pending-work dispatch after backend startup shows durable work being picked up;
+it does not prove the worker is still running at a later time.
+
+Logs omit article bodies, prompts, model output, raw URL/query/header values,
+SQL text/parameters, and exception messages. Unstructured library logs keep only
+their logger, line, severity and safe exception locations. This intentionally
+limits third-party error detail. Logging write failures do not fail article work;
+a fixed stderr notice identifies unavailable logging without printing the failed
+record. Logging is diagnostic evidence, not a durable audit or job queue.
+
+The launcher separately appends bootstrap stderr/stdout to
+`logs/backend-startup.log`, retaining one backup when that file reaches 1 MiB at
+the next launch. It is for pre-configuration startup errors, not the structured
+event stream; inspect it locally before sharing. A custom `NEWS_LOG_FILE` changes
+the event destination, but the launcher's failure tail still uses the default
+path. No service restart is implied by changing logging files or configuration.
+
+From the repository root:
+
+```sh
+tail -F logs/backend.log
+rg '"article_id": 123' logs/backend.log*
+rg '"level": "(WARNING|ERROR)"' logs/backend.log*
+```
+
+From `backend/`, use these read-only operator reports:
+
+```sh
+.venv/bin/python -m app.diagnostics health
+.venv/bin/python -m app.diagnostics explain 123
+.venv/bin/python -m app.diagnostics explain 123 --publisher "BBC News" --published-from 2026-11-01
+```
+
+`health` reports selected/enabled source state, pending/failed article counts,
+20 pending article IDs, up to 20 recent feed failures and AI non-success attempts,
+and fetch-to-commit timings from up to 200 runs in the last 24 hours. Reserved AI
+attempts may be active or interrupted; they are not automatically failures. Source
+rows are capped at 200 and truncation is reported. Stored state cannot establish
+current worker liveness, queue wait time, or source-to-feed freshness; those remain
+explicitly unknown. SQLite work has a five-second query progress deadline;
+PostgreSQL uses a five-second statement and one-second lock timeout.
+
+`explain` checks one stored article against saved categories and detailed interests,
+including secondary discovery categories. Optional `--category` (repeatable),
+`--publisher`, `--published-on`, `--published-from`, `--published-to`, and `--q`
+represent the feed filters being investigated. Search retains the API's existing
+search semantics; interest matching uses only source headline/RSS text. The report
+returns reason codes without printing article text or saved detailed interests.
+Passing these filters does not guarantee placement within the page limit or the
+browser's existing card order. An empty saved category selection explains the
+empty UI; direct API callers can choose different category parameters. Neither
+command starts the app, requests a summary, contacts feeds, or changes data.
+
+Regression coverage lives in `test_telemetry.py`, `test_diagnostics.py`, and the
+existing scheduler/collection/PostgreSQL suites. Application execution belongs to
+GitHub CI. Launcher history checks in `tests/test_start.sh` remain separate from
+CI, as described in [coverage limits](#ci-coverage-limits).
+
 ## Article collection and diagnostics
 
 The reviewed catalog is `backend/app/ingest/sources.json`: 18 feeds from 12
@@ -782,7 +871,7 @@ On Windows, copy `backend/.env.example` to `backend/.env`, replace the commented
 placeholder with the real URI, and start the API from `backend/` with:
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000 --env-file .env
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000 --env-file .env --log-config app/logging.json --no-access-log
 ```
 
 On macOS, add `--env-file .env` to the manual Uvicorn command from `backend/`,

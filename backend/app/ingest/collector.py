@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import Counter
+from contextvars import copy_context
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 import logging
@@ -13,6 +14,7 @@ from app.config import AUTO_SUMMARY_LIMIT, COLLECTION_CONCURRENCY, COLLECTION_TI
 from app.ingest.http import FeedHTTP, FetchResult, origin, parse_body
 from app.ingest.storage import due_sources, publish
 from app.feed_cache import invalidate_feed
+from app.telemetry import event, timed
 
 logger = logging.getLogger(__name__)
 
@@ -62,9 +64,10 @@ class Collector:
         self.http = FeedHTTP(self.client, allow_private=self.allow_private,
                              deadline=self.deadline, parser=self.parse)
         self.task = asyncio.create_task(self.run(), name='news-collector')
+        event('collector_started')
 
     async def blocking(self, function, *args):
-        return await asyncio.get_running_loop().run_in_executor(self.executor, function, *args)
+        return await asyncio.get_running_loop().run_in_executor(self.executor, copy_context().run, function, *args)
 
     async def parse(self, body, url):
         return await self.blocking(parse_body, body, url)
@@ -79,11 +82,13 @@ class Collector:
             # Cancellation cannot kill synchronous parsing/transactions. Drain them
             # before lifespan exits, without blocking the API's event loop.
             await asyncio.to_thread(self.executor.shutdown, wait=True, cancel_futures=True)
+        event('collector_stopped')
 
     async def collect_one(self, feed):
         try:
             try:
-                result = await self.http.fetch(feed)
+                with timed('feed_fetch', feed_id=feed['id']):
+                    result = await self.http.fetch(feed)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -94,6 +99,7 @@ class Collector:
         except Exception as exc:
             # No URLs, response bodies, DB credentials, or request headers in errors.
             logger.error('Collection failed: feed_id=%s type=%s', feed['id'], type(exc).__name__)
+            event('collection_failed', level=logging.ERROR, feed_id=feed['id'], error_type=type(exc).__name__)
             return []
 
     async def sweep(self):
@@ -140,4 +146,5 @@ class Collector:
                 raise
             except Exception as exc:
                 logger.error('Collector cycle failed (%s)', type(exc).__name__)
+                event('collector_cycle_failed', level=logging.ERROR, error_type=type(exc).__name__)
             await asyncio.sleep(self.tick)

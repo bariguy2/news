@@ -188,6 +188,42 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Backend logging and read-only diagnostics (2026-11-06)
+
+Implemented rotating metadata-only JSON logs, configurable verbosity, request
+and summary operation correlation, collection/AI outcomes, stage/query timing,
+and lifecycle events. Publication success follows commit acknowledgement.
+The launcher preserves event history and separates bootstrap output. Added
+read-only health and article eligibility commands with bounded reports and
+explicit unknowns for worker liveness, queue wait and page placement. No schema,
+public article response body, filtering, ranking or summary-generation policy
+changes. README owns commands and diagnostic limits.
+
+Python compilation, shell syntax, logging JSON parsing, 77 relative documentation
+links/anchors and whitespace checks pass. Regression coverage
+was added for privacy, rotation, concurrent context, logging failure isolation,
+publication/recovery and SQLite/PostgreSQL diagnostics. Application suites,
+builds and lifecycle tests were not run locally. Implementation checks did not
+start services or contact live feeds/providers/databases. No task-owned processes
+remain.
+
+User-initiated live smoke check at 2026-11-06 08:35 UTC: uncommitted implementation
+on base `5e097b963fede3e194a41c3416573154429069a1`, configured PostgreSQL backend.
+Observed startup/collector events and article `591360` progressing from request
+to saved in 1.684 seconds (179 ms extraction, one successful Groq attempt,
+117 ms summary commit), with consistent operation/attempt IDs. Read-only health
+and explain commands succeeded; all six selected sources had successful latest
+fetches, no pending/failed summaries, and the article passed saved filters.
+An older CNBC 404 remained in the 24-hour report; its latest fetch was successful.
+The local detail API returned 200, a request-ID header, nonempty FACTS/IMPACT and
+version identity, without extracted-text/RSS fields. Article text was not printed.
+Inspection preserved the user-started backend and did not request AI or refresh
+feeds. This smoke check does not verify rotation, failure/restart recovery or CI.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Logging and diagnostic acceptance | Uncommitted working tree based on `5e097b9`; implementation SHA unknown | Inspect backend CI including new logging/SQLite/PostgreSQL tests on the committed revision. Obtain authorized isolated launcher lifecycle execution for restart history and bootstrap failures. Record tested SHA, jobs/results and cleanup. | Static checks and the PostgreSQL live smoke check above passed; CI, rotation and lifecycle execution pending. Existing runs do not cover this working tree. |
+
 ### Rebase reconciliation (2026-11-06)
 
 Reconciled the documentation branch with main `349f6cc`. Removed duplicated

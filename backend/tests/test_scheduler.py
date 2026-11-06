@@ -25,6 +25,35 @@ NOW = datetime(2026, 8, 27, 12, 0, tzinfo=UTC)
 
 
 class PipelineTests(unittest.TestCase):
+    def test_logs_publication_only_after_commit_and_retries_pending_after_failure(self):
+        article_id = self.insert_article('https://example.com/recovery')
+        with patch.object(scheduler_module, 'extract_full_text', return_value=('Text', True)), \
+             patch.object(scheduler_module, 'summarize_text', return_value=summary('Facts', 'Impact')):
+            with patch.object(scheduler_module, '_save_article_result', side_effect=RuntimeError('save failed')), \
+                 self.assertLogs('app.events', level='INFO') as failed:
+                scheduler_module.run_requested_summaries()
+            self.assertFalse(any(r.news_event == 'summary_finished' for r in failed.records))
+            with db.get_conn() as conn:
+                self.assertEqual('pending', conn.execute('SELECT summary_status FROM articles WHERE id = ?',
+                                                        (article_id,)).fetchone()['summary_status'])
+            published = []
+            original_event = scheduler_module.event
+            def observe(name, **fields):
+                if name == 'summary_finished':
+                    with db.get_conn() as conn:
+                        published.append(conn.execute('SELECT summary_status FROM articles WHERE id = ?',
+                                                      (article_id,)).fetchone()['summary_status'])
+                original_event(name, **fields)
+            with patch.object(scheduler_module, 'event', side_effect=observe), \
+                 self.assertLogs('app.events', level='INFO') as recovered:
+                scheduler_module.run_requested_summaries()
+        self.assertEqual(['done'], published)
+        first = next(r.news_fields['operation_id'] for r in failed.records if r.news_event == 'summary_started')
+        last = next(r for r in recovered.records if r.news_event == 'summary_finished')
+        self.assertNotEqual(first, last.news_fields['operation_id'])
+        self.assertEqual(article_id, last.news_fields['article_id'])
+        self.assertEqual('saved', last.news_fields['outcome'])
+
     def setUp(self) -> None:
         self.enterContext(patch.object(scheduler_module, "COLLECTION_MODE", "legacy"))
         self.temp_dir = tempfile.TemporaryDirectory()
