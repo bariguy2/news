@@ -13,7 +13,7 @@ phases and broader service targets are still open.
 [development-history.md](development-history.md) preserves earlier evidence.
 [README.md](../README.md) provides setup and operating commands. The original
 local-only, automatic-summary design was superseded by the hosted-AI extension
-on 2026-10-21. Its technical baseline remains documented below for future work.
+on 2026-10-21. Its technical contracts are maintained in architecture for future work.
 
 Follow the [plan document lifecycle](../AGENTS.md#plan-document-lifecycle): delete
 a plan Markdown file once its full scope and acceptance checks are complete,
@@ -143,18 +143,15 @@ The target conceptual path is:
 
 `Worldwide English sources -> article deduplication -> event groups -> account-filtered headlines -> selected-article summary -> website/mobile`
 
-## Current architecture decisions
+## Implemented baseline references
 
-| Area | Current decision | Reason |
-|---|---|---|
-| Backend | Python 3.12 via `uv`, FastAPI, Uvicorn | Isolated toolchain and reusable REST API |
-| Frontend | React, Vite, React Router | Onboarding, feed, summary detail, and browser-local saved articles |
-| Storage | SQLite by default; backend `DATABASE_URL` selects PostgreSQL through `psycopg` | Local operation with optional Supabase storage; no ORM |
-| AI | Groq `openai/gpt-oss-120b` default; Gemini `gemini-3.5-flash-lite` alternative; optional Ollama `llama3.1:8b` | Configurable streaming HTTPX adapters; no automatic provider fallback |
-| Summary format | Literal `===FACTS===` and `===IMPACT===` markers | Strict parsing shared by all providers |
-| Source text | `trafilatura` extraction with RSS excerpt fallback | Ground summaries in available text without exposing extracted text through the API |
-| Scheduling | Lifespan-owned collector; separate APScheduler summary recovery and retention | Independent workloads within one local backend process |
-| Generation | On request by default, with bounded concurrent workers | Avoid spending AI allowance on unopened stories |
+The original local steps 0–11 and hosted-AI extension are implemented. Their
+maintained contracts now live in [architecture](architecture.md), including
+[storage](architecture.md#storage-contracts), [API](architecture.md#api-contracts),
+and [baseline regression criteria](architecture.md#baseline-regression-criteria).
+[README](../README.md) owns setup, commands, configuration, and user operation.
+Use locked dependencies and the existing app; do not scaffold over it or restore
+the removed Ollama SDK. Preserve private configuration.
 
 Provider/model names above are repository defaults, not a claim about current
 provider availability or pricing. Settings and rate cards live in
@@ -455,6 +452,12 @@ prompt, pricing, or evaluator settings require a new output directory.
 A live one-article smoke test is recorded in AGENTS.md. A representative 30–50
 article comparison and human review remain follow-up work; the evaluator is
 fallible and never automatically selects the production provider.
+Implementation does not close pending acceptance work. See the
+[current status table](../AGENTS.md#outstanding-application-verification-carried-forward)
+for affected revisions and required evidence. The one-article provider smoke test
+is [historical evidence](development-history.md#hosted-ai-and-automated-comparison-steps-13-2026-10-21),
+not the representative 30–50-article comparison or human review still required
+for a provider-quality decision.
 
 ## Product delivery phases — partial implementation
 
@@ -467,14 +470,16 @@ explicit migrations; preserve the working API where possible and document change
 ### Phase 1 — Broader, prompt, resilient headline collection
 
 The scoped RSS collection and single-user preference-ranking revamp is delivered;
-verification and limitations are recorded in [AGENTS.md](../AGENTS.md). Its
+historical verification and scope decisions are recorded in
+[development history](development-history.md#article-collection-plan-closed-after-scope-reduction-2026-10-27). Its
 focused plan was deleted after the user removed the seven-day observation and
 formal geographic coverage review from required scope. Neither check was
 completed. The broader worldwide coverage and five-minute freshness targets
 remain product goals, not verified guarantees. Accounts, event grouping, and
 hosting retain their separate roadmap scope.
 
-Extend `backend/app/ingest/rss.py`, feed configuration, and scheduling to support
+Extend `backend/app/ingest/collector.py`, `http.py`, `storage.py`, the source
+catalog, and scheduling to support
 worldwide English coverage from a larger, maintainable selection of free sources.
 Choose acquisition methods after evaluating actual coverage, freshness, and
 reliability; no paid news provider or earlier proposed feed catalog is selected.
@@ -591,35 +596,3 @@ complete. Notifications are a later phase, not a prerequisite for this release.
 - Mobile platforms/framework, service availability objective, and later notifications.
 - Representative 30–50-article provider evaluation and human review; version-linked
   like/dislike feedback remains follow-up work rather than the mandated next task.
-
-## Current baseline verification checklist
-
-Use isolated data and test services for destructive or failure checks. Preserve
-user-owned processes and credentials; terminate and verify every test process.
-The historical physical interruption of the user's Ollama service was not
-performed; automated failure tests cover unavailability without that disruption.
-
-1. Initialize SQLite and verify nine tables, 18 seeds, constraints, migration,
-   and repeat initialization. Use connection-local temporary tables for opt-in
-   PostgreSQL reset/accounting/version checks.
-2. Check live feeds separately; verify selected-category ingestion, recency,
-   undated entries, and URL deduplication. Failures must not crash the service.
-3. Verify no automatic summaries by default, optional positive caps only for new
-   stories, persisted requests, concurrent request reuse, failure retry, queued
-   reruns, category scope, and per-article commits.
-4. Verify extraction fallback, strict sections, style provenance, bounded
-   retries/caps, accounting reservations/settlement, and no credential leakage.
-   Live AI checks use isolated accounting and inspect both saved sections.
-5. Check exact API fields, search, read persistence, completed-only details,
-   metadata-only progress, blocked public regeneration, and retained versions.
-6. Exercise fresh-database onboarding through all three steps, saved choices,
-   typed/reduced-motion preview, feed/search, request/progress/retry, detail,
-   shared summary reuse, and the original-source link. Browser storage alone
-   does not reset server-side onboarding.
-7. Verify benchmark resume, changed-profile rejection, paused limits, swapped
-   judging, and retained costs from previous attempts.
-8. Use GitHub CI for backend tests, frontend tests/build, and isolated Chrome E2E,
-   following the [current verification policy](../AGENTS.md#verification-workflow).
-   Do not run those suites locally unless the user explicitly requests it again.
-   Commands for authorized execution and separate lifecycle shell checks are in
-   README. Live provider and PostgreSQL checks are separate from CI.

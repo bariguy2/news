@@ -98,7 +98,9 @@ The system uses:
   push, PR creation/update/reopening and manual workflow dispatch. Actions are
   pinned to verified official commit SHAs. It uses locked dependencies,
   Python 3.12, Node 22, uv 0.12.17 and the runner's Google Chrome installation.
-  Tests need no Supabase credentials or running Ollama service.
+  Tests need no Supabase credentials or running Ollama service. See
+  [CI coverage limits](../README.md#ci-coverage-limits) for skipped PostgreSQL
+  tests and lifecycle suites outside these jobs.
 
 The implemented data flow is:
 
@@ -127,6 +129,117 @@ The implemented data flow is:
   failed polls remain distinct. Existing cards stay visible during background
   polling. A successful collection does not guarantee a narrow-interest match.
 
+## Storage contracts
+
+`backend/app/db.py` initializes and seeds the selected database idempotently.
+The schema files are `backend/app/schema.sql` and
+`backend/app/schema_postgres.sql`; PostgreSQL uses the private `news` schema
+with RLS enabled. Connections return named rows and close on context exit.
+
+The nine tables are:
+
+| Table | Purpose |
+|---|---|
+| `feeds` | Reviewed catalog, publisher/category/region metadata, enabled flags |
+| `articles` | URL-unique headlines, source text, summary state, published sections, read timestamp, version pointer |
+| `preferences` | Single row (`id=1`): onboarding, selected categories, focused interests, summary style |
+| `summary_versions` | Immutable published output with provider/model/prompt attribution |
+| `ai_budgets` | Independent monthly summary/evaluation usage totals |
+| `ai_attempts` | Durable reservations, usage, outcomes, latency, and estimated charges |
+| `feed_fetch_state` | Source schedules, HTTP validators, retry and cooldown state |
+| `feed_fetch_runs` | Seven-day source outcomes and timing diagnostics |
+| `article_discoveries` | Original feed/URL/category provenance for deduplicated articles |
+
+Startup migrates `read_at`, `original_opened_at`, `summary_version_id`, focused interests, and summary
+style without clearing existing data. Legacy summaries receive archived versions
+with unknown model attribution. Article purges and resets retain summary history
+and usage; version `article_id` becomes null when its article is deleted.
+
+## Source catalog
+
+`backend/app/ingest/sources.json` is the reviewed catalog; `STARTER_FEEDS` remains
+a compatibility view used by legacy code/tests:
+
+| Category | Sources |
+|---|---|
+| World | BBC World News, NPR News, Guardian World, Al Jazeera English, DW World |
+| Tech | TechCrunch, Ars Technica, The Verge |
+| Sports | ESPN Top Headlines, BBC Sport, Guardian Sport |
+| Business | CNBC Business, BBC Business, Guardian Business |
+| Science | NASA Breaking News, BBC Science & Environment, Guardian Science, ScienceDaily |
+
+Invalid or implausibly future publication dates become undated and use first
+fetch time for retention. Conditional 304s update health without parsing a body;
+partial feeds do not adopt new validators. The current collector owns this
+behavior; `ingest/rss.py` retains the legacy coordinator and compatibility CLI.
+
+## API contracts
+
+All endpoints are under `/api`. Pydantic response models constrain public fields.
+CORS defaults to `http://localhost:5173`, configurable through `FRONTEND_ORIGIN`.
+
+| Endpoint | Contract |
+|---|---|
+| `GET /articles?category=Tech,World&limit=50&q=keyword&sort=briefing` | Category/search and saved detailed-interest matching before ranking/limit; `legacy` (default) completed-first, `recent` newest-first, `oldest` oldest-first, `briefing` recency/interest/diversity order; publisher and UTC day/range filters before limits; source-based subcategory tags included |
+| `GET /articles/{id}` | Completed summary only; 404 for missing or incomplete articles |
+| `POST /articles/{id}/summarize` | Atomically queue untouched/failed work; reuse pending/completed work; 404 if missing; `regenerate=true` returns 403 |
+| `POST /articles/{id}/read` | Idempotently persist and return first-open `read_at` |
+| `POST /articles/{id}/original-opened` | Idempotently persist first source-link open as `original_opened_at`, independent of summary read/generation |
+| `GET /articles/{id}/progress` | `stage`, `percentage`, `elapsed_seconds`, `estimated`; no source text or partial output |
+| `GET /categories` | Sorted distinct feed categories |
+| `GET /publishers` | Enabled sources with stored articles matching saved categories/interests, before list limits |
+| `GET /preferences` | `onboarded`, `selected_categories`, `focused_interests`, `summary_style` |
+| `POST /preferences` | Save validated preferences, set onboarding complete, queue full refresh |
+| `POST /refresh` | Queue full refresh and return `{"status":"started"}` |
+| `GET /collection-status` | Selected-source `status`: `fetching`, `idle`, or `unavailable`; read-only metadata, respecting eligibility/cooldowns |
+
+List fields are `id`, `title`, `source`, `category`, `published_at`, `url`,
+`summary_status`, `read_at`, `original_opened_at`, and `subcategory_tags`. Detail returns the same metadata except
+`summary_status`, plus `summary_facts`, `summary_impact`, and `summary_version_id`.
+Lists omit summaries and source text; details also omit source text. Search
+covers title, source, category, RSS excerpt, and saved summary sections.
+
+`subcategory_tags` is an array of `{kind, label, parent}` objects. Kind is
+`topic` or `team`; parent is the sport for a team and null for a topic. The
+backend detects source-text mentions from the same alias catalog used for
+filtering, including catalog teams in broad feeds and full-name custom choices.
+Tags are not inferred from preferences alone, source publisher, or generated text.
+List/detail responses retain their source-text privacy boundaries.
+
+Focused interests map selected categories to `{topics, teams}`. Teams belong
+only to selected Sports topics. Names are trimmed and bounded to 80 characters;
+collections are bounded and deduplicated. Existing saved detailed choices apply
+on every article-list request without a reset. Style validates tone
+(neutral/conversational/analytical), length (brief/standard/detailed), and format
+(bullets/paragraphs/mixed); defaults are neutral/standard/paragraphs. Omitted
+optional fields remain accepted and use their model defaults; they do not preserve
+previously saved optional values.
+
+## Generation and onboarding contracts
+
+Extraction shorter than 200 characters, missing output, or extraction exceptions
+return `(None, False)` and use the RSS excerpt. The prompt requests at most 300
+words; parsing rejects missing, duplicate, empty, out-of-order sections and output
+exceeding 450 words. Workers snapshot summary style for each pipeline cycle.
+Progress counts visible text only and reaches 100% only after publication.
+Each attempt reserves usage before calling the provider; explicit rejections
+refund reservations, while unknown or interrupted usage retains them.
+
+Onboarding saves only on the final step; back navigation preserves choices,
+removing categories/sports removes dependent choices, failed saves keep the draft,
+and reload discards it. Existing onboarded users skip the flow. Profile currently
+lists bookmarks and does not edit preferences. Detail renders simple lists and
+paragraphs as React text, never model HTML. See [README](../README.md#run-locally)
+for the reading flow and [AI settings](../README.md#ai-configuration-and-usage-safeguards)
+for limits, configuration, and accounting. Model names and rate cards are repository
+defaults, not evidence of current provider availability or pricing.
+
+The offline comparison in `backend/app/summarize/benchmark.py` uses the same
+generation service and a separate evaluation allowance. It never selects the
+production provider automatically. Operations and resume rules belong in
+[README](../README.md#automated-groqgemini-comparison); the representative comparison
+and human review remain [roadmap follow-up](plan_mvp.md#open-implementation-decisions-and-follow-up-work).
+
 ## Code and regression entry points
 
 | Concern | Implementation | Relevant checks |
@@ -145,3 +258,37 @@ The implemented data flow is:
 Tests listed here are entry points, not a requirement to run all of them or a
 claim that every path has complete coverage. Follow the current
 [verification policy](../AGENTS.md#verification-workflow).
+
+## Baseline regression criteria
+
+Select criteria relevant to the changed behavior; this list does not authorize
+execution or require every check for each task. Follow the verification policy.
+Use isolated data and test services for destructive or failure checks. Preserve
+user-owned processes and credentials; terminate and verify every test process.
+The historical physical interruption of the user's Ollama service was not
+performed; automated failure tests cover unavailability without that disruption.
+
+1. Initialize SQLite and verify nine tables, 18 seeds, constraints, migration,
+   and repeat initialization. Use connection-local temporary tables for opt-in
+   PostgreSQL reset/accounting/version checks.
+2. Check live feeds separately; verify selected-category ingestion, recency,
+   undated entries, and URL deduplication. Failures must not crash the service.
+3. Verify no automatic summaries by default, optional positive caps only for new
+   stories, persisted requests, concurrent request reuse, failure retry, queued
+   reruns, category scope, and per-article commits.
+4. Verify extraction fallback, strict sections, style provenance, bounded
+   retries/caps, accounting reservations/settlement, and no credential leakage.
+   Live AI checks use isolated accounting and inspect both saved sections.
+5. Check exact API fields, search, read persistence, completed-only details,
+   metadata-only progress, blocked public regeneration, and retained versions.
+6. Exercise fresh-database onboarding through all three steps, saved choices,
+   typed/reduced-motion preview, feed/search, request/progress/retry, detail,
+   shared summary reuse, and the original-source link. Browser storage alone
+   does not reset server-side onboarding.
+7. Verify benchmark resume, changed-profile rejection, paused limits, swapped
+   judging, and retained costs from previous attempts.
+8. Use GitHub CI for backend tests, frontend tests/build, and isolated Chrome E2E,
+   following the [current verification policy](../AGENTS.md#verification-workflow).
+   Do not run those suites locally unless the user explicitly requests it again.
+   Commands, coverage limits, and separate lifecycle shell checks are in
+   [README](../README.md#verify). Live provider and PostgreSQL checks are separate from CI.

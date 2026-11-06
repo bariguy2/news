@@ -1,9 +1,16 @@
 ---
 name: news-docs-maintenance
-description: Reconcile this news repository's agent guidance, architecture, README, and roadmap with implemented behavior; consolidate completed plans only after acceptance is verified. Use for documentation housekeeping or implementation follow-through.
+description: Audit or update this news repository's documentation and agent skills, including reviews without a code diff. Edit only when requested; consolidate completed plans only after acceptance is verified.
 ---
 
 # News documentation maintenance
+
+Use this as the primary workflow for documentation or skill audits, even when
+there is no diff. For review-only requests, report concrete improvements with
+references and leave files unchanged. When edits are requested, apply them within
+the authorized scope; Markdown-only work does not authorize source, script, CI,
+configuration, or live-data changes. Use news-verification for supporting checks;
+load skill-creator guidance when editing skill instructions if it is available.
 
 Read [AGENTS.md](../../../AGENTS.md), the full [roadmap](../../../docs/plan_mvp.md),
 and the actual code/diff relevant to the requested cleanup. Compare claims with
@@ -41,6 +48,12 @@ between AGENTS, CLAUDE, README, and roadmap. If a document moves, update its lin
 and inbound references. Validate affected skill manifests when changing skills;
 follow [news-verification](../news-verification/SKILL.md) without running application
 suites for prose-only work.
+
+Use the [documented static checks](../../../README.md#local-static-and-documentation-checks)
+and keep unresolved acceptance work in the
+[status table](../../../AGENTS.md#outstanding-application-verification-carried-forward).
+Preserve the tested revision and evidence when moving status; do not turn an
+unreviewed historical result into a current pass.
 
 Report the concrete cleanup, preserved decisions, validation results, and any
 unresolved contradictions. Do not delete runtime artifacts, user data, branches,

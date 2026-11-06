@@ -43,7 +43,20 @@ file directly. Skills do not grant additional permission or override user scope.
 | [news-debugging](.agents/skills/news-debugging/SKILL.md) | Diagnose a reported defect or failure and fix it when requested. |
 | [news-verification](.agents/skills/news-verification/SKILL.md) | Select checks for a change, validate behavior, or investigate CI evidence. |
 | [news-change-review](.agents/skills/news-change-review/SKILL.md) | Review a diff or PR for concrete regressions; review alone does not authorize edits. |
-| [news-docs-maintenance](.agents/skills/news-docs-maintenance/SKILL.md) | Reconcile repository documentation or close a completed plan. |
+| [news-docs-maintenance](.agents/skills/news-docs-maintenance/SKILL.md) | Audit documentation/skills without needing a diff; apply requested documentation edits or close a verified plan. |
+
+Choose one primary workflow from the requested outcome. A defect investigation
+uses debugging; a new behavior uses feature-change; a code diff/PR review uses
+change-review; documentation or skill review/cleanup uses docs-maintenance, even
+without a diff. Orientation is primary for codebase exploration and supports
+locating unfamiliar code. Verification supports choosing and assessing checks. Use verification as primary when the
+request itself is about checks or CI evidence. Load supporting skills only when
+needed, and reuse guidance already read in the session.
+
+Review requests produce findings without edits. A later request to apply those
+findings authorizes the requested changes within its stated scope. For Markdown-only
+work, keep source, scripts, CI configuration, and runtime data unchanged. Identify
+command or coverage gaps in the docs without implicitly fixing their implementation.
 
 ## Supabase skills and MCP
 
@@ -120,6 +133,8 @@ Write/update meaningful regression coverage for changed behavior. Locally review
 the diff, use appropriate syntax/static checks, and run `git diff --check`.
 Documentation/skill validators are allowed; they do not run application suites.
 README test commands document operation and are not permission to run local suites.
+Use its [static-check instructions](README.md#local-static-and-documentation-checks)
+and [CI coverage limits](README.md#ci-coverage-limits) when selecting evidence.
 
 Use the actual tested commit and job outcomes when reporting CI. Distinguish
 implementation finished, static checks passed, and acceptance verified. Pending
@@ -133,7 +148,8 @@ historical successes do not prove current availability.
 Use isolated data for tests and collection observations. Preserve private dotenv
 files and never print credentials. Inspect the selected backend before diagnostics;
 do not assume a command targets SQLite or an empty database. A startup can migrate
-data and begin collection; a refresh or summary request is a mutation.
+data and begin collection; a refresh or summary request is a mutation. Check
+[command effects](README.md#command-effects) before treating a diagnostic as read-only.
 
 Track every long-running process and its children that you start. At task end,
 stop and reap task-owned test/watch/server processes, and verify their children
@@ -151,6 +167,10 @@ and unfinished verification. Update architecture/README for lasting contracts
 and commands. Do not append routine terminal transcripts or duplicate their text
 here. Remove superseded guidance once useful decisions and evidence are preserved.
 Do not mark a feature or plan complete until required acceptance checks pass.
+For unfinished acceptance, use the status table below: identify the affected
+revision, required check, evidence, and closure condition. Write unknown when a
+revision cannot be established; mark uninspected runs explicitly. Replace pending
+status with actual tested SHA/run/job evidence only after inspecting it.
 
 ## Plan document lifecycle
 
@@ -2958,44 +2978,39 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
-### Supabase workflow routing (2026-11-05)
+### Documentation workflow improvements (2026-11-05)
 
-Added a central decision table for the two external Supabase skills and MCP,
-linked from feature-change, debugging, verification, and README guidance. It
-preserves the repo's schema/startup migration workflow, SQLite compatibility,
-existing authorization, and CI-only testing policy; unavailable integrations do
-not prevent independent source review. Skill validation, local links/anchors,
-and diff checks pass. Static routing review covers frontend-only work, shared
-schema changes, Supabase errors, and missing tools. No live Supabase calls,
-configuration changes, application suites, or runtime changes were made.
+Documentation and skill audits now have a primary workflow with explicit review
+and edit boundaries. The roadmap links to maintained architecture contracts;
+README owns static-check commands, CI coverage limits, and command effects.
+Pending acceptance is tracked below with relevant revisions and closure criteria.
+Supabase routing, shared skills, CI-only application testing, and active product
+scope remain in force.
 
-### Repository skills and housekeeping (2026-11-05)
-
-Six instruction-only repository skills cover orientation, feature changes,
-debugging, verification, review, and documentation maintenance. Current architecture
-now lives in `docs/architecture.md`; the prior status history is preserved in
-`docs/development-history.md` as historical evidence. This file retains current
-policy and invariants. CLAUDE guidance points to the same workflows. README and
-roadmap now describe current bookmarks, filtering, and verification policy.
-
-Verification: all six skills pass the skill-creator validator; changed-document
-local links/anchors, source paths, preserved historical text, and whitespace checks
-pass. Scenario walkthroughs reviewed routing and boundaries for missing stories,
-UI changes, CI failures, review-only work, and unfinished-plan cleanup. These are
-static checks, not independent agent execution or a claim of automatic discovery
-in every host. No application suites/build, services, live data, or AI calls were
-used. Application behavior is unchanged.
+Validation: all six skill manifests and 114 relative links/anchors across the
+changed docs and all six skills pass. Storage/API contracts were preserved during
+the move; future delivery phases and acceptance criteria remain intact. Static
+workflow walkthroughs and Markdown-only whitespace/scope checks pass. These are
+document checks, not application or independent agent tests. No application suites,
+builds, live calls, or service processes were run; code and CI are unchanged.
 
 ### Outstanding application verification carried forward
 
-- Saved articles, publisher/date filters (including ranges and oldest order),
-  publisher choices matching saved interests, loading/empty-interest behavior,
-  and recent Chrome locator/focus fixes have pending CI verification in the prior
-  record. Their current CI result was not checked by the documentation task.
-- `setup-supabase-codex.sh` passed syntax/help/invalid-argument/diff checks;
-  fresh-machine installation remains unverified.
-- Broader worldwide coverage and five-minute freshness remain unverified product
-  goals. The representative provider comparison and human review remain follow-up
-  work. Accounts, hosting, event grouping, and mobile delivery are not implemented.
-- Past development sessions and CI results are in the historical record. Inspect
-  current processes and GitHub before reporting present health or verification.
+Relevant revisions identify implementation, not successful test execution. No
+current GitHub run was inspected for this documentation change. Historical
+reports remain evidence only for their recorded revisions and environments.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Bookmarks and saved Profile | `9b90e84`, `f1e2bf5` | Verify save/remove/reload, source links, and retained metadata in frontend and Chrome CI on a revision containing these changes. | [Saved articles record](docs/development-history.md#saved-articles); current CI pending inspection. |
+| Publisher/date filters, oldest order, loading and empty interests | `064aed2` | Inspect backend/frontend/Chrome jobs covering filtering before limits, publisher eligibility, date bounds, loading failures, and empty states. Record tested SHA and successful relevant jobs. | [Filters](docs/development-history.md#publisher-and-publication-date-filters-2026-11-03), [publisher eligibility](docs/development-history.md#publisher-choices-follow-saved-interests-2026-11-03), [loading](docs/development-history.md#news-fetch-loading-screen-2026-11-01); current CI pending inspection. |
+| Chrome locator and bookmark keyboard fixes | `b8ba3a5` | Inspect Chrome CI containing the fixes; confirm exact heading selection and keyboard order pass. | [Earlier failing runs and fix](docs/development-history.md#chrome-e2e-selectors-after-loading-and-bookmarks); post-fix result pending inspection. |
+| Supabase setup helper on a fresh machine | `023c25c` | In an authorized clean environment, verify installation, restart/discovery, and authenticated MCP access; record environment and outcome. | [Static checks](docs/development-history.md#codex-supabase-setup-helper-2026-11-03) passed historically; fresh installation remains unverified. |
+| PostgreSQL and lifecycle integration coverage | CI configuration at `ceccf1b` | Obtain authorized isolated execution for the affected revision and record backend/environment and results; ordinary green CI does not close this gap. | [Current coverage limits](README.md#ci-coverage-limits); PostgreSQL tests skip and shell lifecycle suites are absent from CI. |
+| Worldwide coverage and five-minute freshness | Product goal; no accepted implementation revision | Measure source-to-feed delay and useful coverage against [Phase 1 acceptance](docs/plan_mvp.md#phase-1--broader-prompt-resilient-headline-collection), recording unknown timing honestly. | [Reduced local scope](docs/development-history.md#article-collection-plan-closed-after-scope-reduction-2026-10-27); broader goals unverified. |
+| Representative provider comparison and human review | Product follow-up; smoke evidence only | Complete 30–50 representative cases and human review; retain input/model/prompt identity, costs, and conclusions. | [Historical one-article smoke](docs/development-history.md#hosted-ai-and-automated-comparison-steps-13-2026-10-21); representative review pending. |
+
+Accounts, hosting, event grouping, and mobile delivery remain unimplemented
+[roadmap scope](docs/plan_mvp.md#product-delivery-phases--partial-implementation).
+Inspect current processes before reporting runtime health; historical PIDs and
+permissions are not current evidence or authorization.

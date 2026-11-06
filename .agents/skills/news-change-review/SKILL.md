@@ -1,9 +1,13 @@
 ---
 name: news-change-review
-description: Review a news-repository diff or pull request for concrete defects, contract regressions, and missing verification. Use for review requests; do not edit code merely because a review finds an issue.
+description: Review a news-repository code diff or pull request for concrete defects, contract regressions, and missing verification. Use news-docs-maintenance for documentation or skill audits. Review alone does not authorize edits.
 ---
 
 # News change review
+
+For documentation or skill audits, including requests without a diff, use
+[news-docs-maintenance](../news-docs-maintenance/SKILL.md) as the primary workflow.
+Use this workflow for code review; verification supplies supporting evidence.
 
 Read [AGENTS.md](../../../AGENTS.md), relevant
 [architecture contracts](../../../docs/architecture.md), and the requested diff

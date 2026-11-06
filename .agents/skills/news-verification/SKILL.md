@@ -10,6 +10,9 @@ Backend/frontend suites, Chrome E2E, and Vite builds run in GitHub CI unless the
 user explicitly requests local execution again. An instruction to verify or a
 README command alone does not lift that restriction. Skill/document validators
 and suitable non-executing syntax/static checks remain available locally.
+Use [README static-check commands](../../../README.md#local-static-and-documentation-checks)
+for permitted local checks and its
+[coverage limits](../../../README.md#ci-coverage-limits) before interpreting a green CI run.
 
 For PostgreSQL/Supabase checks, use the
 [Supabase routing rules](../../../AGENTS.md#supabase-skills-and-mcp): load the
@@ -40,6 +43,9 @@ tests when needed, but do not run prohibited suites. Use existing CI evidence wh
 available; a commit/push/dispatch is a separate action requiring task authorization.
 If no applicable CI run exists, record the pending check rather than creating one
 outside the requested scope.
+For pending work, record the affected revision, required check, evidence link,
+and closure condition in the AGENTS status table. Mark unknown revisions or
+uninspected runs explicitly; update the row when evidence becomes available.
 
 For CI, record the tested SHA, event/base context, run URL, and relevant job results.
 Do not transfer a previous commit's pass to a changed tree. Inspect the failing
@@ -52,6 +58,8 @@ When live checks or local execution are explicitly in scope, follow
 preserve credentials and existing processes. Regular CI does not establish live
 provider, feed, or PostgreSQL health. Never disrupt the user's Ollama/service to
 simulate failure without authorization. Confirm task-owned processes are reaped.
+Inspect the [command effects](../../../README.md#command-effects) first: reporting
+commands can initialize storage, and shell lifecycle checks create processes.
 
 Report checks run and results, checks not run and why, relevant cleanup, and
 remaining acceptance criteria. Update AGENTS Current status for implementation

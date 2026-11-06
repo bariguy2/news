@@ -17,10 +17,43 @@ configurable hosted AI, and serves a category-filtered React interface.
 Six repository skills live in [.agents/skills](.agents/skills):
 `news-repo-orientation`, `news-feature-change`, `news-debugging`,
 `news-verification`, `news-change-review`, and `news-docs-maintenance`.
-Use the [skill index](AGENTS.md#repository-skills) to select a workflow. In Codex,
+Use the [skill index](AGENTS.md#repository-skills) to select one primary workflow
+and only the supporting skills needed. Documentation and skill audits use
+`news-docs-maintenance`, including reviews without a code diff; review alone
+does not authorize edits. In Codex,
 invoke one by name, for example `$news-debugging`, or let the task select it.
 Other agent hosts can read the linked `SKILL.md` directly when automatic discovery
 is unavailable. Skills travel with the repository and contain no credentials.
+
+## Command effects
+
+Check this table before choosing an operating or diagnostic command. It describes
+the current implementation, not permission to execute it. Commands using the
+configured database can reach PostgreSQL: inspect the backend selector without
+printing its value. Startup and CLI dotenv loading preserve already-exported
+variables. Python CLI examples below run from `backend/`; shell scripts run from
+the repository root.
+
+| Command or action | Data and configuration effects | Network and process effects |
+| --- | --- | --- |
+| `git diff --check`, syntax checks, skill manifest validation | Read files; Python compilation writes bytecode caches. No app initialization. | No app services or provider calls. See [static checks](#local-static-and-documentation-checks). |
+| `python -m app.ingest.manage health` | Loads backend dotenv; queries the configured database without `init_db()`. SQLite connection can create a missing directory/file before the query fails. Use an existing initialized database. `--output` writes a report. | Connects to PostgreSQL if selected; no feed/model calls or background service. |
+| `python -m app.ingest.manage verify` (optional `--extract-sample`) | Uses the source catalog, no database initialization/article writes; `--output` writes a report. | Contacts feeds and optionally an article; no AI calls or continuing service. |
+| `python -m app.ingest.manage observe --database PATH --seconds N` | Forces SQLite at the explicit isolated path, initializes it, saves all-category preferences by default, collects and retains data. `--resume` reuses that observation database. | Live feed requests for the bounded observation; no AI. Collector workers close on exit. |
+| `python -m app.summarize.manage usage` | Loads backend dotenv and calls `init_db()` before reading usage: can create/migrate/seed the configured database and archive legacy summaries. | May connect to PostgreSQL; no model calls or worker started. It is not a strictly read-only diagnostic. |
+| `python -m app.summarize.manage regenerate ID` | Same initialization, then queues a replacement in the configured database. | No worker launched by the CLI; the running backend later extracts/generates and records usage. |
+| `python -m app.summarize.benchmark export` | Initializes the configured database, then exports private stored source text to the requested file. | May connect to PostgreSQL; no model calls. |
+| `python -m app.summarize.benchmark run` | Initializes the configured database, reserves/settles evaluation usage there, and writes comparison artifacts and a lock in the output directory. | Calls configured providers/evaluator; bounded foreground work. Separate output files do not isolate database accounting. |
+| `scripts/start.sh` / manual Uvicorn startup | Initializes/migrates the selected database; resumes collection and pending summaries. Launcher loads backend dotenv; manual commands need the documented `--env-file`. | Starts continuing services and feed/model work. Launcher replaces tracked API/Vite processes and may start local Ollama. |
+| `scripts/kill.sh` | Clears tracked API/Vite PID files; preserves stored data. | Stops tracked API/Vite services; preserves Ollama and untracked processes. |
+| `scripts/reset-feed.sh` | Loads the configured backend, deletes articles and resets preferences transactionally, clears fetch state; retains summary history and accounting. | Stops tracked services, then relaunches and requests refresh after a successful reset; collection waits for onboarding. See [reset details](#macos) for failure behavior. |
+| API refresh, preferences save, summary request, read/source-open POST | Writes schedules, preferences, summary state, or timestamps to the backend. | Refresh/preferences can trigger feeds; summary requests can trigger extraction/AI. Read/source opens do not request AI. |
+| `tests/test_start.sh`, `test_reset_feed.sh`, `test_kill.sh` | Use temporary fixtures/data; exercise real lifecycle scripts. | Spawn and clean temporary processes. These are executable integration checks, not syntax checks. |
+| `scripts/setup-supabase-codex.sh` | Changes developer MCP/plugin configuration; no app database migration. `--help` only prints usage. | Runs installers and may require network/sign-in; not a diagnostic probe. |
+
+See [collection diagnostics](#article-collection-and-diagnostics),
+[AI operations](#ai-configuration-and-usage-safeguards), and
+[comparison operations](#automated-groqgemini-comparison) for complete commands.
 
 ## Prerequisites
 
@@ -84,7 +117,8 @@ with Ctrl+C when finished. The existing `scripts/start.sh` and
 Windows. WSL, Docker, Homebrew, and a separate SQLite installation are not
 needed for this workflow.
 
-Windows checks: run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`
+Windows checks (only when local execution is explicitly requested under the
+[agent verification policy](AGENTS.md#verification-workflow)): run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`
 from `backend`; run `npm.cmd test`, `npm.cmd run build`, and
 `npm.cmd run test:e2e` from `frontend`. The browser test uses installed Chrome
 on either platform; `PLAYWRIGHT_CHROME_PATH` can override its location.
@@ -223,7 +257,7 @@ not semantic classification: stories can be missed when the source does not name
 the selected interest or a known alias. Custom teams match their full saved name;
 reports mentioning a selected team and its opponent can appear. Selecting a
 region matches the places named in the report, not the publisher's location.
-The filter runs before ranking and the result limit in all three sort modes,
+The filter runs before ranking and the result limit in all four sort modes,
 alongside keyword/category search. Secondary feed-category discoveries count
 for matching too; the original display category and attribution stay unchanged.
 It never uses AI-generated text or private extracted text as evidence of a match.
@@ -576,7 +610,7 @@ Run these commands from `backend/`:
 # Live source and representative extraction checks; no article/AI writes.
 .venv/bin/python -m app.ingest.manage verify --extract-sample --output ../.run/feed-check.json
 
-# Read-only health report for the configured database (loads backend/.env).
+# Query health in an existing initialized database (loads backend/.env).
 .venv/bin/python -m app.ingest.manage health
 
 # A separate SQLite observation database, all categories, and no AI calls.
@@ -624,7 +658,8 @@ Defaults: 6,000 source characters, 2,048 hosted output tokens including reasonin
 process. Configuration is documented in `backend/.env.example`. Quota (429) and
 credential errors stop an article attempt without retry or provider fallback.
 Other transient/format failures have bounded retries; every attempt is recorded.
-View persisted usage from `backend/`:
+View persisted usage from `backend/`. This command initializes the configured
+database before reporting; see [command effects](#command-effects):
 
 ```sh
 .venv/bin/python -m app.summarize.manage usage
@@ -653,6 +688,11 @@ to both providers without changing published summaries. From `backend/`:
 .venv/bin/python -m app.summarize.benchmark export --output ../data/evaluations/cases.json --limit 40
 .venv/bin/python -m app.summarize.benchmark run --input ../data/evaluations/cases.json --output ../data/evaluations/run-1
 ```
+
+Both benchmark subcommands initialize the configured database first. Export
+therefore may migrate/seed storage before reading; run records evaluation usage
+in that same selected database. An output directory alone does not isolate
+accounting. See [command effects](#command-effects).
 
 Export samples stored text across categories, falling back to RSS excerpts, and
 refuses to overwrite the input. It may export fewer cases if insufficient usable
@@ -800,6 +840,74 @@ Do not run those locally unless the user explicitly requests it again. The
 commands below are operating reference for authorized local execution; static
 review and `git diff --check` remain the default local checks.
 
+### Local static and documentation checks
+
+For documentation-only work, inspect the changed Markdown and run the whitespace
+check from the repository root:
+
+```sh
+git diff --check
+git diff --name-only
+git diff -- '*.md'
+```
+
+Confirm every changed path is Markdown when the request is Markdown-only. Inspect
+untracked files separately with `git status --short`; `git diff` omits them.
+Read the working-tree files for untracked/new documents. For staged changes,
+also inspect `git diff --cached --check` and `git diff --cached -- '*.md'`.
+
+Validate edited skills with the existing skill-creator validator when available.
+Resolve `NEWS_SKILL_CREATOR_DIR` to its directory from the host's current skill
+catalog; it is not a repository path. For example, after setting that variable:
+
+```sh
+python3 "${NEWS_SKILL_CREATOR_DIR:?Set this to the installed skill-creator directory}/scripts/quick_validate.py" .agents/skills/news-docs-maintenance
+```
+
+Repeat for each edited skill. The validator requires Python with PyYAML; use an
+already available interpreter/dependency, without installing tools implicitly.
+If unavailable, report that limitation and inspect YAML name/description, directory
+name, supported fields, and unfinished placeholders manually. Manifest validation
+does not check links or establish correct workflow decisions.
+
+For links and scope, use this review procedure:
+
+1. Enumerate relative Markdown links in changed files, including hidden `.agents`
+   skills. Resolve each target relative to the containing file; check the target
+   exists and each fragment matches its rendered heading or explicit anchor.
+2. When moving or renaming a heading, search Markdown for its old path/fragment
+   with `rg -n -F --hidden --glob '*.md' --glob '!node_modules/**' --glob '!.git/**'`
+   followed by the literal reference and the relevant documentation directories.
+   Update inbound references, including skill links. Inspect preserved historical
+   references before deciding whether they need a navigation correction.
+3. Check referenced source/test paths and compare command claims with source and
+   `.github/workflows/ci.yml`. Resolve abbreviated architecture paths within their
+   named subsystem. Confirm lasting decisions and acceptance criteria survived moves.
+4. Walk through a review-only request, a Markdown-only edit, a CI-evidence request,
+   and an application fix. Confirm the primary skill, edit boundary, and allowed
+   checks are clear. These are static walkthroughs, not independent agent tests.
+
+There is no repository-wide documentation/link validator or CI documentation job
+at present. State which links and files were checked rather than claiming an
+unavailable automated check ran. External URLs require separate verification
+when their current contents are relevant.
+
+For source changes in other sessions, existing non-executing syntax commands
+include `python -m compileall -q app tests` from `backend/` (using its installed
+interpreter), `bash -n scripts/start.sh` from the root, and
+`node --check frontend/src/api.js`. Choose only affected files; invoke `bash -n`
+separately for each shell file. Python compilation writes caches but does not
+import/start the app. Node's check does not parse JSX; do not substitute a Vite
+build or start a server to perform a local JSX check under the current policy.
+These checks cannot establish behavior, database correctness, or integration.
+
+### Application and integration execution reference
+
+The following commands are for authorized execution, not part of a documentation
+review. Shell lifecycle checks start temporary processes; live feed/provider and
+PostgreSQL checks need their own scoped environment and data. The backend/frontend,
+Chrome and build restriction above remains in force.
+
 Backend tests:
 
 ```sh
@@ -869,3 +977,22 @@ test plan can reference the CI results and describe any manual checks.
 To prevent merges when CI fails, a repository administrator can configure
 protection for `main` to require these four checks. The workflow itself reports
 results; it does not configure branch protection.
+
+### CI coverage limits
+
+These limits come from `.github/workflows/ci.yml` and the test fixtures, not a
+claim about the latest run. A green result covers only the jobs and tests that
+actually executed for that SHA.
+
+| Check | Current execution | Evidence still needed |
+| --- | --- | --- |
+| SQLite backend, frontend, build, Chrome | Four configured CI jobs; controlled external-service responses and isolated SQLite. | Inspect the tested SHA, push/PR merge context, run URL and relevant job outcomes. |
+| PostgreSQL integration | `test_hosted_postgres.py`, `test_collection_postgres.py`, and `test_reset_feed_postgres.py` skip without `NEWS_TEST_POSTGRES_URL`; CI supplies no PostgreSQL service or test URL. | Authorized isolated PostgreSQL execution. Fixtures use temporary tables and omit schema creation/RLS statements, so they do not prove deployed permissions or complete production initialization. |
+| Launcher/reset/stop shell suites | `tests/test_start.sh`, `test_reset_feed.sh`, and `test_kill.sh` are not invoked by current CI. | Separate authorized lifecycle execution and verified process cleanup on the intended platform. |
+| Documentation and skills | No CI job for manifests, links, anchors, or workflow routing. | [Local documentation checks](#local-static-and-documentation-checks), reporting their actual scope. |
+| Live feeds, models, Supabase, setup helper | Ordinary CI does not establish current external availability, provider quality, freshness, or fresh-machine setup. | Explicitly scoped live checks with isolated data/accounting and recorded environment. |
+
+For unresolved work, update the [acceptance status table](AGENTS.md#outstanding-application-verification-carried-forward)
+with affected revision, needed check, evidence link, and closure condition. An
+uninspected run stays uninspected; a skipped, queued, or cancelled check is not a
+pass. Documenting a coverage gap does not close it or change the pipeline.
