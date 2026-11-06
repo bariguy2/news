@@ -47,6 +47,7 @@ the repository root.
 | `scripts/start.sh` / manual Uvicorn startup | Initializes/migrates the selected database; resumes collection and pending summaries. Launcher loads backend dotenv; manual commands need the documented `--env-file`. | Starts continuing services and feed/model work. Launcher replaces tracked API/Vite processes and may start local Ollama. |
 | `scripts/kill.sh` | Clears tracked API/Vite PID files; preserves stored data. | Stops tracked API/Vite services; preserves Ollama and untracked processes. |
 | `scripts/reset-feed.sh` | Loads the configured backend, deletes articles and resets preferences transactionally, clears fetch state; retains summary history and accounting. | Stops tracked services, then relaunches and requests refresh after a successful reset; collection waits for onboarding. See [reset details](#macos) for failure behavior. |
+| PostgreSQL article/publisher GET | First relevant reads may backfill private derived matching/ranking columns for new or changed source inputs; public fields remain unchanged. | Uses the selected PostgreSQL connection; no feed/model request. |
 | API refresh, preferences save, summary request, read/source-open POST | Writes schedules, preferences, summary state, or timestamps to the backend. | Refresh/preferences can trigger feeds; summary requests can trigger extraction/AI. Read/source opens do not request AI. |
 | `tests/test_start.sh`, `test_reset_feed.sh`, `test_kill.sh` | Use temporary fixtures/data; exercise real lifecycle scripts. | Spawn and clean temporary processes. These are executable integration checks, not syntax checks. |
 | `scripts/setup-supabase-codex.sh` | Changes developer MCP/plugin configuration; no app database migration. `--help` only prints usage. | Runs installers and may require network/sign-in; not a diagnostic probe. |
@@ -958,7 +959,7 @@ updates and reopening, and through the Actions tab's **Run workflow** button.
 Local commits trigger it after they are pushed. It reports four separate checks:
 
 - **Backend tests**: locked Python 3.12 dependencies, unit/API/pipeline tests,
-  and Python compilation.
+  real PostgreSQL parity/storage checks, and Python compilation.
 - **Frontend tests**: locked npm dependencies and Vitest.
 - **Production build**: the Vite production build.
 - **Chrome E2E**: isolated FastAPI/Vite servers and the real Google Chrome flow.
@@ -969,7 +970,8 @@ to see the tested commit and each job's logs. The browser job uploads
 failure traces when available. Pushes to an open PR can produce both a push run
 and a PR run; the PR run checks the proposed merge with the base branch.
 
-CI uses temporary SQLite data and controlled external-service responses. It
+CI uses temporary SQLite data, disposable PostgreSQL 17 for backend integration
+checks, and controlled external-service responses. It
 needs no `.env` files, Supabase credentials or local Ollama service. Live model
 and hosted-database checks remain separate integration checks. A concise PR
 test plan can reference the CI results and describe any manual checks.
@@ -987,7 +989,7 @@ actually executed for that SHA.
 | Check | Current execution | Evidence still needed |
 | --- | --- | --- |
 | SQLite backend, frontend, build, Chrome | Four configured CI jobs; controlled external-service responses and isolated SQLite. | Inspect the tested SHA, push/PR merge context, run URL and relevant job outcomes. |
-| PostgreSQL integration | `test_hosted_postgres.py`, `test_collection_postgres.py`, and `test_reset_feed_postgres.py` skip without `NEWS_TEST_POSTGRES_URL`; CI supplies no PostgreSQL service or test URL. | Authorized isolated PostgreSQL execution. Fixtures use temporary tables and omit schema creation/RLS statements, so they do not prove deployed permissions or complete production initialization. |
+| PostgreSQL integration | Backend CI provisions PostgreSQL 17 and sets `NEWS_TEST_POSTGRES_URL`, enabling `test_feed_query_postgres.py` and the existing hosted/collection/reset checks. Local runs without that variable still skip them. | Inspect actual job outcomes for the tested SHA. Fixtures use temporary tables and omit schema creation/RLS statements, so CI does not prove deployed permissions or complete production initialization. |
 | Launcher/reset/stop shell suites | `tests/test_start.sh`, `test_reset_feed.sh`, and `test_kill.sh` are not invoked by current CI. | Separate authorized lifecycle execution and verified process cleanup on the intended platform. |
 | Documentation and skills | No CI job for manifests, links, anchors, or workflow routing. | [Local documentation checks](#local-static-and-documentation-checks), reporting their actual scope. |
 | Live feeds, models, Supabase, setup helper | Ordinary CI does not establish current external availability, provider quality, freshness, or fresh-machine setup. | Explicitly scoped live checks with isolated data/accounting and recorded environment. |

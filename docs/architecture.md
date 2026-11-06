@@ -19,7 +19,8 @@ The system uses:
   `backend/app/schema.sql` and `backend/app/schema_postgres.sql` define matching
   tables without an ORM. `backend/app/db.py` opens named-row connections and
   initializes the selected schema and seed rows idempotently. The PostgreSQL
-  tables live in the private `news` schema.
+  tables live in the private `news` schema. PostgreSQL adds four private derived
+  article columns; SQLite retains its existing schema.
 - Sources: 18 reviewed RSS/Atom feeds from 12 publisher keys in
   `backend/app/ingest/sources.json`. `collector.py` owns bounded concurrent HTTPX
   retrieval independently of AI; `http.py` bounds downloads and parses bytes with
@@ -74,8 +75,10 @@ The system uses:
   Internal excerpts, membership and publisher keys are never returned.
 - Frontend: React Router provides preference-gated onboarding, a
   category-filtered headline feed, summary detail, and saved-article Profile routes. Vite reads the API
-  origin from `VITE_API_BASE`; the feed polls every five seconds while empty or
-  while any visible summary is pending, and every fifteen seconds otherwise.
+  origin from `VITE_API_BASE`; while the tab is visible, the feed polls every
+  five seconds when empty or a summary is pending, and every fifteen seconds
+  otherwise. Feed/progress polling pauses in hidden tabs and refreshes on return;
+  in-flight responses may finish, and background collection/generation continue.
   Existing cards retain their order during a feed visit; a new visit, reload or
   search adopts fresh briefing ranking. New arrivals append below.
   App-local view state preserves feed search and an article-relative scroll
@@ -99,13 +102,51 @@ The system uses:
   pinned to verified official commit SHAs. It uses locked dependencies,
   Python 3.12, Node 22, uv 0.12.17 and the runner's Google Chrome installation.
   Tests need no Supabase credentials or running Ollama service. See
-  [CI coverage limits](../README.md#ci-coverage-limits) for skipped PostgreSQL
-  tests and lifecycle suites outside these jobs.
+  Backend CI provisions disposable PostgreSQL 17 through `NEWS_TEST_POSTGRES_URL`.
+  See [CI coverage limits](../README.md#ci-coverage-limits) for temporary-table
+  coverage limits and lifecycle suites outside these jobs.
 
 The implemented data flow is:
 
 `Independent RSS collection -> stored headlines -> category/interest-ranked REST feed -> requested extraction/AI -> saved summary/version`
 
+
+## PostgreSQL query and connection behavior
+
+FastAPI opens a bounded Psycopg pool before initialization, keeps one ready
+connection and grows to `DB_POOL_MAX_SIZE` (default four), with a ten-second
+acquisition/startup wait. Connections commit/roll back before return; shutdown
+drains jobs before closing the pool. CLI helpers retain direct connections and
+SQLite its existing lifecycle.
+
+`backend/app/feed_query.py` applies strict matching and ordinary feed ordering
+before limits. Briefing transfers compact IDs/publisher metadata for diversity,
+then only the selected page's content for tags. Publisher options use the same
+matching. Four private PostgreSQL columns retain Python HTML/Unicode/timestamp
+semantics, with versioned checksums and bounded first-read backfill of changed
+inputs. These derived writes do not alter source text or published summaries;
+public APIs do not expose the columns. SQLite retains Python matching/ranking.
+
+`backend/app/feed_cache.py` caches PostgreSQL pages for up to 30 seconds and 32
+query variants, including interests and all browsing controls. Concurrent loads
+coalesce; after-commit writes invalidate, and generation tracking prevents stale
+loads repopulating invalidated data. External writes reconcile on expiry. Public
+field projection remains separate; future account state must be overlaid with
+account preferences included in query keys.
+
+`backend/app/ingest/schedule.py` uses a separate compact PostgreSQL schedule
+snapshot shared by collection/status, with the same 30-second bound. Known due
+and cooldown times use the current clock on every access. Publication revalidates
+live locked source/selection rows; writers never decide updates from cached data.
+SQLite uses fresh combined reads. Summary recovery joins pending requests/style
+once and starts no workers when idle; job intervals and durable queues remain.
+
+The collector batches original/canonical URL lookups and source sightings in
+chunks of up to 150. It reuses IDs, resolves concurrent insert conflicts, and
+preserves secondary provenance, per-entry diagnostics and saved article content.
+See [README operations](../README.md#article-collection-and-diagnostics) for
+invalidation and freshness details and [history](development-history.md#batch-rss-duplicate-lookups-2026-11-05)
+for recorded implementation evidence, not current runtime health.
 
 ## Recent browsing contracts
 
@@ -248,6 +289,7 @@ and human review remain [roadmap follow-up](plan_mvp.md#open-implementation-deci
 | Transport, identity, storage, catalog | `backend/app/ingest/http.py`, `identity.py`, `storage.py`, `catalog.py`, `sources.json` | `backend/tests/test_collection_http.py`, `test_collection.py`, `test_rss.py` |
 | Extraction and summary output | `backend/app/ingest/extract.py`, `backend/app/summarize/` | `backend/tests/test_extract.py`, `test_prompt.py`, `test_hosted_ai.py` |
 | Usage, versions, progress | `backend/app/summarize/usage.py`, `versions.py`, `backend/app/summary_progress.py` | `backend/tests/test_hosted_ai.py`, `test_summary_progress.py` |
+| PostgreSQL pool, feed query/cache and schedule | `backend/app/db.py`, `feed_query.py`, `feed_cache.py`, `ingest/schedule.py` | `backend/tests/test_db.py`, `test_feed_query_postgres.py`, `test_feed_cache.py`, `test_collection_postgres.py` |
 | Storage and migrations | `backend/app/db.py`, `schema.sql`, `schema_postgres.sql` | `backend/tests/test_db.py`, `test_hosted_postgres.py`, `test_collection_postgres.py` |
 | API, matching, ranking | `backend/app/routes/`, `backend/app/interests.py`, `ranking.py` | `backend/tests/test_api.py`, `test_interests.py`, `test_ranking.py`, `test_admin.py` |
 | Navigation, preferences, feed, details | `frontend/src/App.jsx`, `api.js`, `pages/` | Colocated `*.test.jsx`, `frontend/e2e/news-flow.spec.js`, `news-loading.spec.js` |

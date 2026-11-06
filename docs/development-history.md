@@ -1,7 +1,8 @@
 # Development history
 
 Historical implementation and verification records moved from AGENTS.md on
-2026-11-05. The original entries below are preserved, including superseded
+2026-11-05, with upstream records through `349f6cc` preserved during the
+2026-11-06 rebase reconciliation. The original entries below are preserved, including superseded
 behavior, old process IDs, and results for earlier commits. They are evidence
 about those sessions, not current instructions or proof of current runtime health.
 
@@ -12,6 +13,195 @@ unfinished product scope in [the roadmap](plan_mvp.md). Git retains subsequent
 change history; do not append routine session logs here.
 
 ## Historical records
+
+### Supabase PostgREST retry workaround (2026-11-05)
+
+Applied the [Supabase workaround](https://supabase.com/kb/troubleshooting/schema-pg_pgrst_no_exposed_schemas-does-not-exist)
+to the configured news project. The publishable-key REST probe initially
+returned `503 PGRST002`. Created the empty `pgrst_no_exposed_schemas` schema,
+set `authenticator` to use it, and notified PostgREST to reload in one transaction.
+This is a project setting applied separately from app startup. The configured
+database connection worked when the Supabase connector's OAuth refresh failed.
+
+Verified the empty schema and role override in PostgreSQL. The same REST probe
+returned `404 PGRST205` and identified the empty schema. A request for the
+private `news` schema returned `406 PGRST106`, and the Auth settings endpoint
+returned `200`. Verification used live REST and catalog probes. Hosted log
+access still requires reconnecting the Supabase connector. The README links to
+the rollback steps to use before enabling the Data API.
+
+### Batch RSS duplicate lookups (2026-11-05)
+
+The default collector resolves existing article IDs by original and canonical
+URL in batches of up to 150 valid entries. Each batch reuses these IDs and IDs
+inserted earlier in the batch. Only unmatched entries attempt an article insert.
+Existing uniqueness constraints and `ON CONFLICT DO NOTHING` protect concurrent
+inserts. A skipped insert uses a fresh lookup to resolve the winning row.
+PostgreSQL key-share locks protect matched rows from retention until sightings
+are saved. SQLite relies on its existing immediate publication transaction.
+
+Each batch writes its distinct source sightings in one upsert. It preserves
+the earliest saved sighting, updates the last-seen time, and keeps secondary
+categories and alternate observed URLs. Diagnostics still count each feed
+entry, including changed headlines/excerpts. The lower article ID still wins
+when an original URL and its canonical key match different legacy rows. Saved
+article content and summaries stay intact. The optimization applies to the
+default collector with the current schema.
+
+Added CI regressions for query counts across a batch boundary, legacy collision
+ordering, preserved saved content and timestamps, PostgreSQL repeated sightings
+and cross-category provenance, and the conflict fallback. Python syntax and
+`git diff --check` pass. Automated verification is pending GitHub CI under the
+user's instruction.
+
+### Reduce redundant background database reads (2026-11-05)
+
+In progress on isolated chunny22/backend: ingest/schedule.py reads compact
+feed/state/preference data in one query. PostgreSQL collector eligibility and
+empty-feed collection status share that snapshot for up to 30 seconds, using
+the existing bounded single-flight/generation-aware FeedCache implementation
+in an independent cache. Due times and origin cooldowns are evaluated against
+the current clock on every access. Returned feed dictionaries are copies.
+SQLite keeps uncached reads for immediate local/operator changes. Snapshot
+failures propagate and are not cached as idle/empty results.
+
+Preference writes, manual refresh, committed source publication (including 304
+and failure/cooldown updates), feed reset and initialization invalidate the
+snapshot. External writes reconcile at expiry on the next access. A collector
+tick still occurs every ten seconds and queued feeds adopt freshly read
+validators/URLs before dispatch. Publication combines preference/source/state
+reads into one live query, retaining PostgreSQL shared locks on preference and
+feed rows and the selection/enabled/URL/category guards. Manual refresh uses
+one fresh combined read and preserves its minimum gap/backoff/cooldown logic.
+No writer makes its update decisions from cached state.
+
+Summary-only recovery combines pending rows and saved style in one query,
+skips category reads and redundant commits, and starts no executor when idle.
+The ten-second durable recovery check, immediate API summary dispatch, five-minute
+retention, queue/rerun semantics and shutdown behavior remain. No schema or API
+response change is introduced. When integrating the separate account work,
+both the schedule input and live publication gate must use the onboarded-account
+category union in place of the current shared preference row.
+
+Added regressions for shared query counts, live due clocks, snapshot isolation,
+expiry/external writes, fresh manual refresh, validators and shared cooldowns,
+preference/reset/startup invalidation, missing/malformed preferences, failed
+loads, refreshed queued dispatch and one-read idle summary recovery. Existing
+real PostgreSQL tests now cover shared schedule/status reads, invalidation and
+the pending/style join. A direct SQL refill fixture explicitly clears the cache
+to distinguish operator edits from application invalidation. Automated execution
+remains pending GitHub CI under the user's instruction. Python AST syntax and
+git diff --check pass. No development/test processes were started, live database data
+changed or AI calls made. The requested dev session remains stopped and the
+separate account checkout is untouched.
+
+### PostgreSQL feed filtering and scoring (2026-11-05)
+
+In progress on the isolated chunny22/backend checkout: PostgreSQL list queries
+apply saved topic/team and secondary-discovery category matching before limits.
+Legacy/recent/oldest lists return only the selected page. Briefing computes the
+existing recency bands and interest scores in SQL, transfers compact IDs and
+publisher keys (at most limit per publisher per band), and uses the shared
+ten-story publisher-window algorithm before downloading the selected page.
+The shortlist bound is exact for this algorithm and does not discard arbitrary
+older matches. Publisher choices download only eligible distinct names.
+Public list/detail fields, tags, retention, summaries and collection stay intact.
+SQLite retains its existing path.
+
+Four additive, private PostgreSQL article columns store normalized matching and
+ranking text, publication epoch and a versioned source checksum. The Python
+reference normalizers preserve HTML visibility, Unicode, word boundaries and
+invalid/naive timestamp semantics. On a cache miss, only new/edited source
+inputs are downloaded in batches of 200 and bulk-updated, with a checksum guard
+against concurrent edits. The first relevant read backfills legacy data once.
+No extension, database function, new table or exposed API field is added.
+PostgreSQL page caches include saved interests and all browse controls. Final
+ranking now shares the 30-second cache freshness bound. Account integration
+must continue to overlay personal state after shared data and include account
+preferences in query keys.
+
+Added real PostgreSQL regressions comparing all sort modes against the Python
+reference, including custom/Unicode/HTML terms, secondary categories, exact age
+boundaries, publisher windows, malformed dates, source edits, migration repeats,
+API privacy/cache separation and bounded transfer. The backend CI job supplies
+a disposable PostgreSQL 17 service through NEWS_TEST_POSTGRES_URL, enabling
+these and the prior optional PostgreSQL checks on connection-local temp tables.
+Python AST parsing, workflow YAML parsing and git diff --check pass.
+Automated suites/build remain deferred to GitHub CI per user instruction,
+so real-query behavior and transfer bounds await that run.
+No application processes were started and no live database migration, backfill,
+article write or AI call was performed for this implementation.
+
+Before this work, the user requested stopping development. The tracked backend
+51472/21388/56836 and Vite 4920, including console children, were stopped and
+verified exited. Ports 8000/5173 are closed and ignored .run/windows-dev.json
+records the stopped state. The original account checkout remains untouched.
+
+### Pause polling in hidden tabs (2026-11-04)
+
+The feed list/empty-collection checks and per-article summary-progress polls
+pause when document.hidden is true. Returning to a visible tab refreshes
+immediately and resumes the existing intervals. Initial article/progress
+requests are deferred if mounted hidden; already-started requests may finish,
+without scheduling hidden follow-ups. Visibility refreshes coalesce with
+in-flight requests, and terminal progress stays terminal. Timers/listeners
+are removed on unmount. Search, filters, card order and position stay in the
+existing mounted state. Server-side collection and summarization continue.
+
+Added frontend regressions for paused/resumed polls, hidden initial loads,
+in-flight visibility changes, cleanup, search preservation and terminal
+notification. JSX parsing and diff checks pass. Automated suites remain
+deferred to GitHub CI under the user's instruction. Changes are isolated on
+chunny22/backend; no application processes or live data were changed.
+
+### Hosted feed candidate cache (2026-11-04)
+
+On chunny22/backend, PostgreSQL-backed article lists reuse a 30-second
+process-local snapshot of candidate rows and discovery categories, bounded to
+32 query variants. Keys include database configuration and SQL filters, bound
+values, order and SQL limiting mode. Preferences, matching, tagging, final
+ranking and public-field projection still run per request. SQLite stays on
+its existing uncached path. The separate account feature must overlay personal
+state after this shared snapshot when integrated.
+
+Collection, retention, summary queuing/completion/failure, read/source-open
+updates and preference writes invalidate after commit. Identical concurrent
+loads are coalesced; failures are not cached and generation tracking prevents
+an in-flight stale load from repopulating the cache after invalidation.
+Other backend processes and external SQL/operator changes have bounded
+30-second freshness. Observing terminal summary progress also clears the cache
+so a published result from another worker is reflected in the next list.
+No cross-process cache service or schema change is added.
+
+Added CI regressions for expiry, empty results, bounded LRU entries, concurrent
+loads, invalidation races, query separation, API read/preference/summary updates,
+collection arrivals, completed summaries and retention. Python syntax and
+diff checks pass. Automated suites remain deferred to GitHub CI per user
+instruction. This isolated checkout has no running app or live database
+changes; the account feature remains in the original frontend checkout.
+
+### Isolated PostgreSQL connection-pool work (2026-11-04)
+
+At the user's request, account login/database-bookmark work and earlier
+read-indicator tests remain in the original chunny22/frontend checkout.
+The independent chunny22/backend branch starts from merged main at
+2b471eb in .run/worktrees/db-connection-pool.
+
+FastAPI opens a Psycopg pool before schema initialization. It retains one
+PostgreSQL connection and grows to DB_POOL_MAX_SIZE (default four) per API
+process, with a ten-second acquisition/startup wait. Private-schema setup is
+committed once when each connection is created. The existing get_conn context
+delegates commit/rollback and connection return to Psycopg's pool context.
+Shutdown drains collector/scheduler work before closing the pool, including
+cleanup after initialization errors. CLI helpers retain direct short-lived
+connections and SQLite keeps its existing behavior.
+
+Added regression coverage for reuse, bounded configuration, transaction
+exception propagation, setup transaction completion and startup/shutdown
+cleanup. Python syntax and diff checks pass; automated suites remain pending
+GitHub CI under the user's local-verification instruction. uv.lock adds only
+the required psycopg-pool dependency. No fix-branch app/test services were
+started and no live database settings or data were changed.
 
 ### Codex Supabase setup helper (2026-11-03)
 
