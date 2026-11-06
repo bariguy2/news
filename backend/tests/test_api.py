@@ -12,6 +12,8 @@ from app.summarize.manage import queue_regeneration
 from app import db
 from app.main import app
 from app.summarize.style import SummaryStyle
+from app import feed_cache
+from app.routes import articles as article_routes
 
 
 class ApiTests(unittest.TestCase):
@@ -150,6 +152,103 @@ class ApiTests(unittest.TestCase):
 
         invalid_limit = self.client.get("/api/articles", params={"limit": 0})
         self.assertEqual(422, invalid_limit.status_code)
+
+    def test_hosted_feed_cache_reuses_candidates_and_read_writes_refresh_them(self):
+        article_id = self.insert_article("cached", category="Tech", published_at="2026-11-04T09:00:00+00:00")
+        with (
+            patch.object(feed_cache.config, "DATABASE_URL", "test-cache-namespace"),
+            patch.object(article_routes, "article_memberships", wraps=article_routes.article_memberships) as loads,
+        ):
+            first = self.client.get("/api/articles", params={"category": "Tech"}).json()
+            second = self.client.get("/api/articles", params={"category": "Tech"}).json()
+            self.assertEqual(first, second)
+            self.assertEqual(1, loads.call_count)
+            self.assertNotIn("raw_excerpt", second[0])
+            self.client.post(f"/api/articles/{article_id}/read")
+            read = self.client.get("/api/articles", params={"category": "Tech"}).json()[0]
+            self.assertTrue(read["read_at"])
+            self.assertEqual(2, loads.call_count)
+            self.client.post(f"/api/articles/{article_id}/original-opened")
+            opened = self.client.get("/api/articles", params={"category": "Tech"}).json()[0]
+            self.assertTrue(opened["original_opened_at"])
+            self.assertEqual(3, loads.call_count)
+
+    def test_cache_separates_search_publisher_date_sort_and_limit(self):
+        older = self.insert_article("cache-old", category="Tech", published_at="2026-11-03T09:00:00+00:00")
+        newer = self.insert_article("cache-new", category="Tech", published_at="2026-11-04T09:00:00+00:00")
+        with patch.object(feed_cache.config, "DATABASE_URL", "test-cache-namespace"):
+            cases = (
+                ({"sort": "recent", "limit": 1}, [newer]),
+                ({"sort": "oldest", "limit": 1}, [older]),
+                ({"sort": "recent", "limit": 2}, [newer, older]),
+                ({"q": "cache-old"}, [older]),
+                ({"publisher": "Source cache-new"}, [newer]),
+                ({"published_on": "2026-11-03"}, [older]),
+                ({"category": "Sports"}, []),
+            )
+            for params, expected in cases:
+                for _ in range(2):
+                    response = self.client.get("/api/articles", params=params)
+                    self.assertEqual(expected, [row["id"] for row in response.json()])
+
+    def test_preference_changes_refilter_cached_candidates_and_summary_requests_refresh_status(self):
+        article_id = self.insert_article("golf", category="Sports", published_at="2026-11-04T09:00:00+00:00", status="unrequested")
+        with (
+            patch.object(feed_cache.config, "DATABASE_URL", "test-cache-namespace"),
+            patch("app.routes.preferences.run_pipeline"),
+            patch("app.routes.articles.run_requested_summaries"),
+        ):
+            self.assertEqual(1, len(self.client.get("/api/articles").json()))
+            self.client.post("/api/preferences", json={
+                "selected_categories": ["Sports"],
+                "focused_interests": {"Sports": {"topics": ["Tennis"]}},
+            })
+            self.assertEqual([], self.client.get("/api/articles").json())
+            self.client.post("/api/preferences", json={"selected_categories": ["Sports"]})
+            self.assertEqual("unrequested", self.client.get("/api/articles").json()[0]["summary_status"])
+            self.client.post(f"/api/articles/{article_id}/summarize")
+            self.assertEqual("pending", self.client.get("/api/articles").json()[0]["summary_status"])
+
+    def test_collection_summary_completion_and_retention_invalidate_warm_cache(self):
+        from datetime import UTC, datetime, timedelta
+        from threading import Event
+        from app.ingest.http import FetchResult
+        from app.ingest.storage import publish, retain_recent
+        from app.scheduler import _run_pipeline_cycle
+
+        now = datetime.now(UTC)
+        with (
+            patch.object(feed_cache.config, "DATABASE_URL", "test-cache-namespace"),
+            patch("app.routes.preferences.run_pipeline"),
+            patch("app.routes.articles.run_requested_summaries"),
+            patch("app.scheduler._summary_shutdown", Event()),
+            patch("app.scheduler.extract_full_text", return_value=("Article text", True)),
+            patch("app.scheduler.summarize_text", return_value=Generation("Facts", "Impact", "fixture", "test", "v1", "hash")),
+        ):
+            self.client.post("/api/preferences", json={"selected_categories": ["Tech"]})
+            self.assertEqual([], self.client.get("/api/articles").json())
+            with db.get_conn() as conn:
+                feed = dict(conn.execute("SELECT * FROM feeds WHERE category = 'Tech' ORDER BY id LIMIT 1").fetchone())
+            ids = publish(feed, FetchResult(now, "ok", entries=[{
+                "link": "https://example.com/cache-arrival", "title": "Cached feed arrival",
+            }]), now=now)
+            self.assertEqual(ids, [row["id"] for row in self.client.get("/api/articles").json()])
+            self.client.post(f"/api/articles/{ids[0]}/summarize")
+            self.assertEqual("pending", self.client.get("/api/articles").json()[0]["summary_status"])
+            _run_pipeline_cycle(fetch_feeds=False)
+            self.assertEqual("done", self.client.get("/api/articles").json()[0]["summary_status"])
+            retain_recent(now=now + timedelta(hours=49))
+            self.assertEqual([], self.client.get("/api/articles").json())
+
+    def test_terminal_progress_from_another_writer_refreshes_cached_pending_status(self):
+        article_id = self.insert_article("external-summary", category="Tech", published_at=None, status="pending")
+        with patch.object(feed_cache.config, "DATABASE_URL", "test-cache-namespace"):
+            self.assertEqual("pending", self.client.get("/api/articles").json()[0]["summary_status"])
+            with db.get_conn() as conn:
+                conn.execute("UPDATE articles SET summary_status = 'done' WHERE id = ?", (article_id,))
+            progress = self.client.get(f"/api/articles/{article_id}/progress").json()
+            self.assertEqual("done", progress["stage"])
+            self.assertEqual("done", self.client.get("/api/articles").json()[0]["summary_status"])
 
     def test_publisher_and_publication_day_narrow_saved_interests_before_limit(self) -> None:
         match = self.insert_article('golf-bbc', category='Sports', published_at='2026-11-01T09:00:00+00:00')

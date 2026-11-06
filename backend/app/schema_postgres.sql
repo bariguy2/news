@@ -30,6 +30,13 @@ CREATE TABLE IF NOT EXISTS news.articles (
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS read_at TEXT;
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS original_opened_at TEXT;
 
+-- Private, rebuildable feed-query inputs. Python preserves the exact HTML and
+-- Unicode matching rules. PostgreSQL uses these to filter before transferring.
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS feed_match_text TEXT;
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS feed_rank_text TEXT;
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS feed_published_epoch DOUBLE PRECISION;
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS feed_text_hash TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_articles_published ON news.articles(published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_articles_category ON news.articles(category);
 

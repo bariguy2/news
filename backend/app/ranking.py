@@ -50,7 +50,8 @@ def normalized(text):
     return ' '.join(re.findall(r'\w+', unescape(re.sub(r'<[^>]*>', ' ', text)).casefold()))
 
 
-def patterns(interests):
+def ranking_terms(interests):
+    """Share exact normalized scoring terms with the PostgreSQL feed query."""
     result = {}
     for category, profile in interests.items():
         if not isinstance(profile, dict):
@@ -61,12 +62,18 @@ def patterns(interests):
         teams = profile.get('teams', {})
         team_terms = [team for sport, names in teams.items() if sport in topics
                       for team in names if isinstance(team, str)] if isinstance(teams, dict) else []
-        def compile_terms(terms):
-            terms = sorted({normalized(term) for term in terms
-                            if len(normalized(term)) >= 3 or normalized(term) == 'ai'})
-            return re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(t) for t in terms) + r')(?!\w)') if terms else None
-        result[category] = (compile_terms(topic_terms), compile_terms(team_terms))
+        def normalize_terms(terms):
+            return sorted({normalized(term) for term in terms
+                           if len(normalized(term)) >= 3 or normalized(term) == 'ai'})
+        result[category] = (normalize_terms(topic_terms), normalize_terms(team_terms))
     return result
+
+
+def patterns(interests):
+    def compile_terms(terms):
+        return re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(t) for t in terms) + r')(?!\w)') if terms else None
+    return {category: (compile_terms(topics), compile_terms(teams))
+            for category, (topics, teams) in ranking_terms(interests).items()}
 
 
 def rank_articles(rows, interests, limit, now=None):
@@ -88,10 +95,17 @@ def rank_articles(rows, interests, limit, now=None):
             topic, team = compiled.get(category, (None, None))
             score = max(score, 2 if team and team.search(text) else 1 if topic and topic.search(text) else 0)
         bands.setdefault(band, []).append((score, stamp.timestamp() if stamp else 0, row['id'], row))
+    ordered = {band: [item[3] for item in sorted(items, key=lambda item: item[:3], reverse=True)]
+               for band, items in bands.items()}
+    return diversify_bands(ordered, limit)
+
+
+def diversify_bands(bands, limit):
+    """Preserve the same ten-story publisher window across recency bands."""
     output = []
     recent_publishers = deque(maxlen=10)
     for band in sorted(bands):
-        candidates = [item[3] for item in sorted(bands[band], key=lambda item: item[:3], reverse=True)]
+        candidates = list(bands[band])
         while candidates and len(output) < limit:
             counts = Counter(recent_publishers)
             index = next((i for i, row in enumerate(candidates) if counts[row['publisher_key']] < 2), 0)

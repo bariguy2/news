@@ -229,6 +229,9 @@ new validators. Network failures use persisted backoff and origin cooldowns.
 New rows remain `unrequested`. Conservative canonical URL keys collapse tracking
 variants while retaining original URLs and feed/category discovery records.
 Legacy collisions preserve historical rows; article content remains insert-only.
+The default collector batches original and canonical URL lookups and sighting
+writes. It reuses existing IDs, resolves concurrent insert conflicts against the
+unique keys, and preserves per-entry counts for duplicates and changed content.
 There is no historical backfill or event grouping. Conditional 304s update source
 health without parsing a body. Reset clears validators before later refill.
 The old sequential `fetch_all_feeds` remains only in the explicit legacy mode.
@@ -271,6 +274,16 @@ updates and manual refreshes make healthy selected sources due, respecting
 minimum request gaps, retries, and publisher cooldowns. Summary requests never
 wait for collection. Pending work survives restart and is protected from the
 48-hour purge until it reaches a terminal state.
+
+For PostgreSQL, collection and its read-only status endpoint share a compact
+30-second schedule snapshot from one combined feed/state/preference query.
+Known due/cooldown times are evaluated against the current clock on every read.
+In-process preference/refresh/publication/reset/startup writes invalidate after
+commit; external changes reconcile after expiry. Publication retains a live
+locked selection/source check, with its three state reads combined into one.
+SQLite uses fresh combined reads. Summary-only recovery joins pending work and
+style in one query and returns without worker setup when idle. Job intervals,
+immediate summary requests and retention behavior are unchanged.
 
 `AUTO_SUMMARY_LIMIT=0` disables automatic generation. A positive limit applies
 once to a bounded due-source sweep's newest inserted stories, never once per
@@ -340,6 +353,21 @@ shows full content immediately with reduced motion. It makes no model calls.
 
 ### Step 9 — Headline feed
 
+PostgreSQL performs strict detailed-interest/category matching, recency bands
+and interest scoring before transferring page contents. Briefing diversification
+uses compact IDs/publisher metadata, bounded per publisher per recency band,
+and only the selected page's article contents are downloaded. Distinct publisher
+choices use the same database-side matching. Four private derived columns keep
+Python's exact HTML/Unicode/timestamp semantics. Missing or changed inputs are
+normalized once in bounded batches and bulk-saved on the first relevant read.
+PostgreSQL pages are cached for up to 30 seconds within each API process, keyed
+by preferences and all query controls. Ranking follows that bounded freshness.
+In-process feed writes invalidate after commit; writes from another process
+are observed after expiry. Cached data retains the same public-field restrictions.
+SQLite keeps its existing uncached Python matching/ranking path. CI's disposable
+PostgreSQL service exercises real-SQL parity, privacy and transfer bounds without
+live Supabase data or credentials.
+
 `frontend/src/pages/Feed.jsx` displays selected-category headlines in all four
 states. Untouched stories offer **Summarize**, failures offer **Retry summary**,
 and completed cards open details. Incomplete cards retain original-source links.
@@ -355,8 +383,11 @@ The 25 suggested teams use local published logos and color-tinted tags; custom o
 failed logos retain the full label with initials. Tags wrap on narrow viewports,
 reserve logo dimensions, and do not introduce nested interactive elements.
 
-The feed polls every five seconds while empty or containing pending summaries,
-and every fifteen seconds otherwise. Pending progress polls every second;
+The visible feed polls every five seconds while empty or containing pending
+summaries, and every fifteen seconds otherwise. Pending progress polls every second;
+both pause in hidden tabs and refresh on return. In-flight responses can finish,
+and tab switching coalesces refreshes with any active request. Collection and
+summary workers continue independently of browser visibility.
 a terminal result enables opening/retrying immediately. Progress is estimated,
 monotonic within an attempt sequence, and reaches 100% only after successful
 publication. Summary read means the summary was opened, not proof of reading

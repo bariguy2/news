@@ -38,6 +38,8 @@ def reset_database() -> int | None:
         conn.execute(
             "UPDATE preferences SET onboarded = 0, selected_categories = '[]'" + extra_resets + " WHERE id = 1"
         )
+    from app.ingest.schedule import invalidate_schedule
+    invalidate_schedule()
     return deleted
 
 

@@ -210,6 +210,77 @@ class DatabaseTests(unittest.TestCase):
 
 
 class PostgresDatabaseTests(unittest.TestCase):
+    def test_api_pool_is_bounded_and_reused_until_shutdown(self) -> None:
+        raw_connection = MagicMock()
+        pool = MagicMock()
+        lease = pool.connection.return_value
+        lease.__enter__.return_value = raw_connection
+        with (
+            patch.object(db, "DATABASE_URL", "postgresql://localhost/postgres"),
+            patch.object(db, "_pool", None),
+            patch.object(db, "ConnectionPool", return_value=pool) as factory,
+        ):
+            db.open_pool()
+            db.open_pool()
+            for _ in range(2):
+                with db.get_conn() as conn:
+                    conn.execute("SELECT id FROM articles WHERE id = ?", (7,))
+            factory.assert_called_once()
+            self.assertEqual(1, factory.call_args.kwargs["min_size"])
+            self.assertEqual(db.DB_POOL_MAX_SIZE, factory.call_args.kwargs["max_size"])
+            self.assertEqual(10, factory.call_args.kwargs["timeout"])
+            self.assertEqual("require", factory.call_args.kwargs["kwargs"]["sslmode"])
+            self.assertIs(db.dict_row, factory.call_args.kwargs["kwargs"]["row_factory"])
+            self.assertEqual(2, pool.connection.call_count)
+            lease.__exit__.assert_called_with(None, None, None)
+            raw_connection.__exit__.assert_not_called()
+            raw_connection.close.assert_not_called()
+            db.close_pool()
+            db.close_pool()
+            pool.close.assert_called_once()
+            self.assertIsNone(db._pool)
+
+    def test_pooled_errors_reach_the_transaction_context(self) -> None:
+        pool = MagicMock()
+        lease = pool.connection.return_value
+        lease.__enter__.return_value = MagicMock()
+        lease.__exit__.return_value = False
+        failure = RuntimeError("transaction failed")
+        with (
+            patch.object(db, "DATABASE_URL", "postgresql://localhost/postgres"),
+            patch.object(db, "_pool", pool),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "transaction failed"):
+                with db.get_conn():
+                    raise failure
+        args = lease.__exit__.call_args.args
+        self.assertIs(RuntimeError, args[0])
+        self.assertIs(failure, args[1])
+
+    def test_pool_configuration_finishes_its_transaction(self) -> None:
+        connection = MagicMock()
+        db._configure_connection(connection)
+        connection.execute.assert_called_once_with("SET search_path TO news, public")
+        connection.commit.assert_called_once_with()
+
+    def test_failed_pool_startup_closes_workers_without_publishing_pool(self) -> None:
+        pool = MagicMock()
+        pool.open.side_effect = RuntimeError("cannot connect")
+        with (
+            patch.object(db, "DATABASE_URL", "postgresql://localhost/postgres"),
+            patch.object(db, "_pool", None),
+            patch.object(db, "ConnectionPool", return_value=pool),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "cannot connect"):
+                db.open_pool()
+            pool.close.assert_called_once_with()
+            self.assertIsNone(db._pool)
+
+    def test_sqlite_never_starts_a_postgres_pool(self) -> None:
+        with patch.object(db, "DATABASE_URL", None), patch.object(db, "ConnectionPool") as factory:
+            db.open_pool()
+            factory.assert_not_called()
+
     def test_connection_uses_ssl_private_schema_and_named_rows(self) -> None:
         raw_connection = MagicMock()
         with (
@@ -275,6 +346,8 @@ class StartupTests(unittest.TestCase):
 
         scheduler = MagicMock()
         with (
+            patch("app.main.open_pool") as open_pool,
+            patch("app.main.close_pool") as close_pool,
             patch("app.main.init_db") as init_db_mock,
             patch("app.main.COLLECTION_MODE", "legacy"),
             patch("app.main.stop_summary_dispatch"),
@@ -286,6 +359,22 @@ class StartupTests(unittest.TestCase):
         create_mock.assert_called_once_with()
         scheduler.start.assert_called_once_with()
         scheduler.shutdown.assert_called_once_with()
+        open_pool.assert_called_once_with()
+        close_pool.assert_called_once_with()
+
+    def test_initialization_failure_still_closes_pool(self) -> None:
+        async def run_lifespan():
+            async with app.router.lifespan_context(app):
+                pass
+
+        with (
+            patch("app.main.open_pool"),
+            patch("app.main.close_pool") as close_pool,
+            patch("app.main.init_db", side_effect=RuntimeError("schema failed")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "schema failed"):
+                asyncio.run(run_lifespan())
+        close_pool.assert_called_once_with()
 
 
 if __name__ == "__main__":

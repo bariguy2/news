@@ -293,8 +293,12 @@ off by default (`AUTO_SUMMARY_LIMIT=0`). Choose **Summarize** on an
 article to queue it, or follow its original-source link. Untouched stories
 remain waiting across refreshes and restarts. Failed summaries show a
 **Retry summary** button. Existing queued summaries resume after restart.
-The feed polls every five seconds while empty or while a summary is pending,
-and every fifteen seconds otherwise. A manual refresh can also be queued with:
+While the tab is visible, the feed polls every five seconds while empty or while
+a summary is pending, and every fifteen seconds otherwise. Feed and article
+progress polls pause in hidden tabs and refresh immediately when the tab becomes
+visible. Requests already in flight can finish; timers and visibility listeners
+are cleaned up on navigation. Backend collection and summary processing continue.
+A manual refresh can also be queued with:
 
 ```sh
 curl -X POST http://localhost:8000/api/refresh
@@ -480,6 +484,27 @@ arbitrary-URL proxy; public feed submission is unsupported.
 Each source publishes through a short transaction independently of AI workers.
 ETag/Last-Modified conditional requests avoid downloading unchanged feeds.
 Retries, publisher cooldowns, and the next check time persist across restarts.
+For PostgreSQL, the collector and empty-feed collection status share a compact
+30-second source-schedule snapshot. A single query includes category choices,
+enabled feeds, validators, due times and shared-host cooldowns. Eligibility is
+recomputed against the current clock on every access, so known due times are
+not postponed until the snapshot expires. Concurrent readers share a load.
+Preferences, manual refresh, publication (including 304/backoff responses),
+feed reset and database initialization invalidate after their transactions.
+Publication still checks selection/enabled/URL/category against live locked
+rows, combining its preference, feed and state reads into one query. Writers
+never use the cached snapshot to decide database updates. External SQL or
+another process's changes are observed after expiry on the next access;
+collection still dispatches on its normal ten-second tick. Failed snapshot
+reads are retried, never cached as an empty/idle result. SQLite uses the same
+combined query without caching, preserving immediate local edits.
+
+Summary recovery keeps its ten-second interval and immediate request dispatch.
+Its pending-work/style join needs one query when idle and starts no workers
+when there is no work. It does not read category preferences for explicit
+summary requests or cache the durable pending queue. Retention remains every
+five minutes. These changes reduce redundant reads rather than slowing the jobs.
+
 Manual refresh coalesces requests, respects a 30-second minimum gap, and cannot
 bypass failure backoff or Retry-After. Partial feeds publish usable entries but
 retain a degraded status and do not adopt new cache validators.
@@ -497,6 +522,11 @@ Category filtering includes secondary feed membership; the public `category`
 field remains the primary display category. Legacy collisions preserve both
 article rows; new matches use the oldest canonical representative. Existing
 article text/summaries are not silently overwritten by publisher corrections.
+The default collector looks up stored IDs and saves source sightings in batches
+of up to 150 entries. It reuses those IDs for repeats and attempts article inserts
+for unmatched links. Database uniqueness also handles links inserted by a
+concurrent fetch. Repeated sightings update the last-seen time and continue to
+count toward duplicate and changed-entry diagnostics.
 
 Storage adds `feed_fetch_state`, `feed_fetch_runs`, and `article_discoveries`.
 Run diagnostics retain seven days; articles retain 48 hours except pending work.
@@ -631,6 +661,54 @@ this persistent FastAPI process when a direct IPv6 connection is unavailable.
 The transaction pooler is not supported because the backend selects a private
 schema for each connection.
 
+The API reuses a small pool of PostgreSQL client connections. It keeps one
+ready connection and grows to four by default. Set `DB_POOL_MAX_SIZE` in the
+backend environment to adjust the maximum per API process. Requests wait up to
+ten seconds for an available connection. The database context commits or rolls
+back before returning it to the pool. FastAPI closes the pool after background
+jobs drain on shutdown. CLI tools use direct connections and SQLite keeps its
+existing connection lifecycle. After pulling this change, run
+`uv sync --locked` in `backend/` to install the locked pool dependency, then
+restart the API.
+
+PostgreSQL applies detailed-interest matching and ordinary feed ordering before
+the page limit. In briefing mode it computes recency bands and interest scores,
+then returns only compact IDs/publisher metadata for the publisher-diversity
+step. Only the selected page's headline fields and RSS excerpts are downloaded
+for display tags. Discovery categories stay inside the query. Publisher choices
+use the same matching rules and download only the distinct publisher names.
+There is no arbitrary newest-N cutoff before matching or ranking.
+
+Four private, rebuildable columns on `articles` preserve the existing Python
+HTML/Unicode normalization and timestamp parsing. The additive startup migration
+creates them without changing articles or summaries. The first relevant read
+normalizes missing/edited source inputs in batches of 200 and bulk-saves the
+results. Subsequent reads do not download those inputs again. A versioned
+checksum detects title/excerpt/publication edits, including external SQL changes.
+The initial backfill is a one-time transfer, not an immediate egress refund.
+These derived columns are never returned by public list/detail APIs. SQLite
+retains its existing schema and Python matching/ranking path.
+
+For PostgreSQL-backed feeds, selected pages are cached in memory for up to
+30 seconds, with up to 32 query variants. Keys include the saved detailed
+interests, browsing filters, ordering and page limit. Tags are calculated from
+the selected page on each request. Ranking ages with the cache's bounded
+freshness. API writes, collection,
+automatic summary queuing, summary completion/failure and retention invalidate
+the snapshots after commit. Concurrent identical requests share one load.
+The cache stores internal page inputs, and public lists retain their existing
+field restrictions. SQLite reads keep their existing behavior.
+
+Each backend process owns its cache. Writes from another running backend,
+operator command or direct SQL become visible within the 30-second expiry.
+When integrating the separate account feature, personal state must be applied
+after the shared snapshot and account preferences must remain in its query key.
+GitHub's backend job now starts a disposable PostgreSQL 17 service and sets
+`NEWS_TEST_POSTGRES_URL` for the real-SQL parity and transfer checks (and existing
+optional PostgreSQL checks). It uses connection-local temporary tables, never
+Supabase credentials or production data. Normal local runs still skip these
+checks unless that dedicated test URL is explicitly configured.
+
 On Windows, copy `backend/.env.example` to `backend/.env`, replace the commented
 placeholder with the real URI, and start the API from `backend/` with:
 
@@ -646,6 +724,12 @@ its tables, RLS, and starter feeds on first connection. A new Supabase database 
 with empty articles and onboarding preferences; existing SQLite articles are not
 automatically copied. The local database remains available when `DATABASE_URL`
 is absent. Keep the database URI on the backend only.
+
+If a project with the Supabase Data API disabled repeatedly reports that
+`pg_pgrst_no_exposed_schemas` is missing, apply the documented workaround on
+that project. It points PostgREST at the empty `pgrst_no_exposed_schemas`
+schema. Keep that schema empty and reset the role override before enabling
+the Data API again. [Supabase workaround and rollback steps](https://supabase.com/kb/troubleshooting/schema-pg_pgrst_no_exposed_schemas-does-not-exist)
 
 ## Optional Codex Supabase tools and skills
 

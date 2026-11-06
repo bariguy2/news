@@ -43,7 +43,75 @@ describe('feed polling', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('pauses hidden feed polls and refreshes immediately on return without resetting search', async () => {
+    let hidden = false
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    getArticles.mockReset().mockResolvedValue([])
+    const view = render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    fireEvent.change(screen.getByLabelText('Search articles'), { target: { value: 'golf' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    const calls = getArticles.mock.calls.length
+    hidden = true
+    fireEvent(document, new Event('visibilitychange'))
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(getArticles).toHaveBeenCalledTimes(calls)
+    hidden = false
+    await act(async () => { fireEvent(document, new Event('visibilitychange')) })
+    expect(getArticles).toHaveBeenCalledTimes(calls + 1)
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], 'golf', expect.any(Object))
+    expect(screen.getByLabelText('Search articles')).toHaveValue('golf')
+    await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
+    expect(getArticles).toHaveBeenCalledTimes(calls + 2)
+    view.unmount()
+    fireEvent(document, new Event('visibilitychange'))
+    expect(getArticles).toHaveBeenCalledTimes(calls + 2)
+  })
+
+  it('defers the first article request when mounted hidden and finishes initial loading on return', async () => {
+    let hidden = true
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(getArticles).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Loading your briefing' })).toBeVisible()
+    hidden = false
+    await act(async () => { fireEvent(document, new Event('visibilitychange')) })
+    expect(getArticles).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('region', { name: 'News loading' })).not.toBeInTheDocument()
+  })
+
+  it('coalesces visibility refreshes with an in-flight request and avoids hidden follow-up calls', async () => {
+    let hidden = false
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    let finish
+    getArticles.mockReset().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+      .mockResolvedValue([])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    hidden = true
+    fireEvent(document, new Event('visibilitychange'))
+    await act(async () => { finish([]) })
+    expect(getCollectionStatus).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(getArticles).toHaveBeenCalledTimes(1)
+    let finishResume
+    getArticles.mockImplementationOnce(() => new Promise((resolve) => { finishResume = resolve }))
+    hidden = false
+    fireEvent(document, new Event('visibilitychange'))
+    hidden = true
+    fireEvent(document, new Event('visibilitychange'))
+    hidden = false
+    fireEvent(document, new Event('visibilitychange'))
+    expect(getArticles).toHaveBeenCalledTimes(2)
+    await act(async () => { finishResume([]) })
+    expect(getArticles).toHaveBeenCalledTimes(3)
+    await act(async () => { await vi.advanceTimersByTimeAsync(EMPTY_FEED_POLL_MS) })
+    expect(getArticles).toHaveBeenCalledTimes(4)
   })
 
   it('polls an empty feed quickly, then relaxes after a story appears', async () => {

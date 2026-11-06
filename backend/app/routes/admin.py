@@ -5,8 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel
 
-from app.db import get_conn
-from app.ingest.storage import due_sources, selected_categories
+from app.ingest.schedule import get_schedule
 from app.scheduler import run_pipeline
 
 
@@ -24,14 +23,10 @@ def collection_status(request: Request) -> dict[str, str]:
     if collector is None or collector.task is None or collector.task.done():
         return {'status': 'unavailable'}
     inflight = collector.inflight.copy()
-    with get_conn() as conn:
-        categories = selected_categories(conn)
-        selected_ids = {row['id'] for row in conn.execute(
-            'SELECT id, category FROM feeds WHERE enabled = 1'
-        ).fetchall() if row['category'] in categories}
+    schedule = get_schedule()
     # Due sources include the queue before the collector's next tick. The helper
     # respects retry schedules and shared publisher cooldowns on both databases.
-    fetching = bool(selected_ids & inflight) or bool(due_sources())
+    fetching = bool(schedule.selected_ids() & inflight) or bool(schedule.due_sources())
     return {'status': 'fetching' if fetching else 'idle'}
 
 

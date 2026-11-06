@@ -24,6 +24,7 @@ from app.summarize.service import Generation, summarize_text
 from app.summarize.versions import save_version
 from app.summarize.style import SummaryStyle
 from app.summary_progress import start_batch, update_article, finish_article, interrupt_batch
+from app.feed_cache import invalidate_feed
 
 
 logger = logging.getLogger(__name__)
@@ -78,8 +79,14 @@ def _selected_categories(conn: DatabaseConnection) -> list[str]:
 
 def _summary_style(conn: DatabaseConnection) -> SummaryStyle:
     row = conn.execute('SELECT summary_style FROM preferences WHERE id = 1').fetchone()
+    return _parse_summary_style(row['summary_style'] if row else None)
+
+
+def _parse_summary_style(raw) -> SummaryStyle:
+    if raw is None:
+        return SummaryStyle()
     try:
-        return SummaryStyle.model_validate(json.loads(row['summary_style'])) if row else SummaryStyle()
+        return SummaryStyle.model_validate(json.loads(raw))
     except (ValueError, TypeError):
         logger.warning('Invalid stored summary style; using defaults')
         return SummaryStyle()
@@ -171,12 +178,12 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
     purged_count = 0
 
     with get_conn() as conn:
-        categories = _selected_categories(conn)
+        categories = _selected_categories(conn) if fetch_feeds else []
         if not categories and fetch_feeds:
             logger.info("Pipeline skipped because no categories are selected")
             return
 
-        style = _summary_style(conn)
+        style = _summary_style(conn) if fetch_feeds else None
 
         now = _utc_now()
         cutoff = (now - timedelta(hours=RECENCY_WINDOW_HOURS)).isoformat()
@@ -187,7 +194,8 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
             """,
             (cutoff,),
         ).rowcount if fetch_feeds else 0
-        conn.commit()
+        if fetch_feeds:
+            conn.commit()
 
         new_article_ids = fetch_all_feeds(conn, categories, now=now) if fetch_feeds else []
         fetched_count = len(new_article_ids)
@@ -209,20 +217,28 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
                     "UPDATE articles SET summary_status = 'pending' WHERE id = ?",
                     (article['id'],),
                 )
-        conn.commit()
+        if fetch_feeds:
+            conn.commit()
+        if new_article_ids or purged_count:
+            invalidate_feed()
 
         placeholders = ", ".join("?" for _ in categories)
         category_filter = f"AND category IN ({placeholders})" if fetch_feeds else ""
         pending_articles = conn.execute(
             f"""
-            SELECT id, url, raw_excerpt
-            FROM articles
-            WHERE summary_status = 'pending'
+            SELECT a.id, a.url, a.raw_excerpt, p.summary_style
+            FROM articles a LEFT JOIN preferences p ON p.id = 1
+            WHERE a.summary_status = 'pending'
               {category_filter}
-            ORDER BY COALESCE(published_at, fetched_at) DESC, id DESC
+            ORDER BY COALESCE(a.published_at, a.fetched_at) DESC, a.id DESC
             """,
             categories if fetch_feeds else [],
         ).fetchall()
+
+        if not pending_articles and not fetch_feeds:
+            return
+        if not fetch_feeds:
+            style = _parse_summary_style(pending_articles[0]['summary_style'])
 
         conn.commit()
 
@@ -248,6 +264,7 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
                 result = ArticleResult(article_id, None, False, None)
 
             success = write_transaction(lambda writer: _save_article_result(writer, result))
+            invalidate_feed()
             if success:
                 summarized_count += 1
             else:

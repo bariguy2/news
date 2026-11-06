@@ -1,14 +1,16 @@
 """Local SQLite or hosted PostgreSQL connection and initialization helpers."""
 
 import sqlite3
+from threading import Lock
 from time import sleep
 from pathlib import Path
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 
-from app.config import DATABASE_URL, DB_PATH
+from app.config import DATABASE_URL, DB_PATH, DB_POOL_MAX_SIZE
 
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
@@ -17,6 +19,54 @@ POSTGRES_SCHEMA_PATH = Path(__file__).with_name("schema_postgres.sql")
 from app.ingest.catalog import SOURCES, sync_catalog
 
 STARTER_FEEDS = tuple((s['name'], s['url'], s['category']) for s in SOURCES)
+_pool: ConnectionPool | None = None
+_pool_lock = Lock()
+
+
+def _connection_options():
+    options = conninfo_to_dict(DATABASE_URL)
+    options.setdefault("sslmode", "require")
+    options.setdefault("connect_timeout", "10")
+    return {**options, "row_factory": dict_row}
+
+
+def _configure_connection(connection):
+    connection.execute("SET search_path TO news, public")
+    connection.commit()
+
+
+def open_pool() -> None:
+    """Start one bounded pool per API process, leaving CLI connections short-lived."""
+    global _pool
+    if not DATABASE_URL:
+        return
+    with _pool_lock:
+        if _pool is not None:
+            return
+        pool = ConnectionPool(
+            kwargs=_connection_options(),
+            min_size=1,
+            max_size=DB_POOL_MAX_SIZE,
+            timeout=10,
+            open=False,
+            configure=_configure_connection,
+            name="news-db",
+        )
+        try:
+            pool.open(wait=True, timeout=10)
+        except BaseException:
+            pool.close()
+            raise
+        _pool = pool
+
+
+def close_pool() -> None:
+    """Release pool workers and sockets after API requests and jobs have drained."""
+    global _pool
+    with _pool_lock:
+        if _pool is not None:
+            _pool.close()
+            _pool = None
 
 
 class ClosingConnection(sqlite3.Connection):
@@ -32,14 +82,18 @@ class ClosingConnection(sqlite3.Connection):
 class PostgresConnection:
     """Keep the existing positional-query interface across both databases."""
 
-    def __init__(self, connection: psycopg.Connection):
+    def __init__(self, connection: psycopg.Connection, lease=None):
         self.connection = connection
+        self._lease = lease
 
     def __enter__(self):
-        self.connection.__enter__()
+        if self._lease is None:
+            self.connection.__enter__()
         return self
 
     def __exit__(self, *args):
+        if self._lease is not None:
+            return self._lease.__exit__(*args)
         return self.connection.__exit__(*args)
 
     def execute(self, query: str, parameters=()):
@@ -78,13 +132,10 @@ def write_transaction(operation):
 def get_conn() -> DatabaseConnection:
     """Open the selected database with rows addressable by column name."""
     if DATABASE_URL:
-        options = conninfo_to_dict(DATABASE_URL)
-        options.setdefault("sslmode", "require")
-        options.setdefault("connect_timeout", "10")
-        connection = psycopg.connect(
-            **options,
-            row_factory=dict_row,
-        )
+        if _pool is not None:
+            lease = _pool.connection()
+            return PostgresConnection(lease.__enter__(), lease=lease)
+        connection = psycopg.connect(**_connection_options())
         try:
             # The private schema is not exposed by Supabase's Data API.
             connection.execute("SET search_path TO news, public")
@@ -164,3 +215,5 @@ def init_db() -> None:
             ON CONFLICT(id) DO NOTHING
             """
         )
+    from app.ingest.schedule import invalidate_schedule
+    invalidate_schedule()

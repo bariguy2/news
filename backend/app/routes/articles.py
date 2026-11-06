@@ -2,11 +2,13 @@
 
 from typing import Literal
 from datetime import date, datetime, timezone
+import json
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.db import get_conn
+from app.db import get_conn, PostgresConnection
+from app.feed_query import select_articles, select_publishers
 from app.ingest.storage import selected_categories
 from app.interests import (
     build_interest_filters,
@@ -18,6 +20,7 @@ from app.interests import (
 from app.scheduler import run_requested_summaries
 from app.summary_progress import get_article_progress
 from app.ranking import rank_articles
+from app.feed_cache import cached_candidates, invalidate_feed
 
 
 router = APIRouter(prefix="/api", tags=["articles"])
@@ -64,6 +67,9 @@ def article_progress(article_id: int) -> dict[str, object]:
         row = conn.execute('SELECT summary_status FROM articles WHERE id = ?', (article_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail='Article not found')
+    if row["summary_status"] in ("done", "failed"):
+        # Progress may observe a result published by another backend process.
+        invalidate_feed()
     return get_article_progress(article_id, row['summary_status'])
 
 
@@ -151,23 +157,34 @@ def list_articles(
         preferences = conn.execute("SELECT focused_interests FROM preferences WHERE id = 1").fetchone()
         filters = build_interest_filters(preferences["focused_interests"]) if preferences else {}
         interests = read_interests(preferences["focused_interests"]) if preferences else {}
+        if isinstance(conn, PostgresConnection):
+            cache_key = ('postgres-page-v1', tuple(where), tuple(parameters), sort, order,
+                         limit, tuple(categories), json.dumps(interests, sort_keys=True))
+            rows = cached_candidates(cache_key, lambda: select_articles(
+                conn, where, parameters, categories, filters, interests, sort, order, limit))
+            # Tags still use the exact source matcher on just the selected page.
+            return [{**{key: row[key] for key in ArticleListItem.model_fields if key != 'subcategory_tags'},
+                     'subcategory_tags': subcategory_tags(row, interests)} for row in rows]
         # Both strict matching and briefing ranking must precede the public limit.
         limit_in_sql = not filters and sort != 'briefing'
         if limit_in_sql:
             parameters.append(limit)
-        rows = conn.execute(
-            f"""
-            SELECT id, title, source, category, published_at, url, summary_status, read_at, original_opened_at,
-                   raw_excerpt, COALESCE((SELECT publisher_key FROM feeds WHERE feeds.id = articles.feed_id), source) AS publisher_key
-            FROM articles
-            WHERE {' AND '.join(where)}
-            ORDER BY {order}
-            {'LIMIT ?' if limit_in_sql else ''}
-            """,
-            parameters,
-        ).fetchall()
+        def load_candidates():
+            rows = conn.execute(
+                f"""
+                SELECT id, title, source, category, published_at, url, summary_status, read_at, original_opened_at,
+                       raw_excerpt, COALESCE((SELECT publisher_key FROM feeds WHERE feeds.id = articles.feed_id), source) AS publisher_key
+                FROM articles
+                WHERE {' AND '.join(where)}
+                ORDER BY {order}
+                {'LIMIT ?' if limit_in_sql else ''}
+                """,
+                parameters,
+            ).fetchall()
+            return [dict(row) for row in rows], article_memberships(conn)
 
-        membership = article_memberships(conn)
+        cache_key = (tuple(where), tuple(parameters), order, limit_in_sql)
+        rows, membership = cached_candidates(cache_key, load_candidates)
         requested_categories = set(categories)
         result = []
         for row in rows:
@@ -201,6 +218,7 @@ def mark_article_read(article_id: int) -> dict[str, str]:
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Article not found")
+    invalidate_feed()
     return dict(row)
 
 
@@ -217,6 +235,7 @@ def mark_original_opened(article_id: int) -> dict[str, str]:
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Article not found")
+    invalidate_feed()
     return dict(row)
 
 
@@ -242,6 +261,7 @@ def request_summary(article_id: int, background_tasks: BackgroundTasks, regenera
     if row is None:
         raise HTTPException(status_code=404, detail="Article not found")
     if queued is not None:
+        invalidate_feed()
         background_tasks.add_task(run_requested_summaries)
     return {"summary_status": row["summary_status"]}
 
@@ -289,6 +309,9 @@ def list_publishers() -> list[str]:
             return []
         preferences = conn.execute('SELECT focused_interests FROM preferences WHERE id = 1').fetchone()
         filters = build_interest_filters(preferences['focused_interests']) if preferences else {}
+        if isinstance(conn, PostgresConnection):
+            names = select_publishers(conn, sorted(categories), filters)
+            return sorted(names, key=lambda name: (name.casefold(), name))
         membership = article_memberships(conn)
         rows = conn.execute('''
             SELECT id, title, source, category, raw_excerpt FROM articles

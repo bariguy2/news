@@ -12,6 +12,7 @@ from app import db
 from app.config import AUTO_SUMMARY_LIMIT, COLLECTION_CONCURRENCY, COLLECTION_TICK_SECONDS
 from app.ingest.http import FeedHTTP, FetchResult, origin, parse_body
 from app.ingest.storage import due_sources, publish
+from app.feed_cache import invalidate_feed
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ def queue_automatic(ids):
         for article in candidates[:AUTO_SUMMARY_LIMIT]:
             conn.execute("UPDATE articles SET summary_status = 'pending' WHERE id = ? AND summary_status = 'unrequested'", (article['id'],))
     db.write_transaction(transaction)
+    invalidate_feed()
 
 
 class Collector:
@@ -103,8 +105,8 @@ class Collector:
             while pending or active:
                 # Recheck persisted eligibility before launch: another response in
                 # this sweep may have established an origin cooldown or deselection.
-                eligible = {row['id'] for row in await self.blocking(due_sources)}
-                pending = [f for f in pending if f['id'] in eligible]
+                eligible = {row['id']: row for row in await self.blocking(due_sources)}
+                pending = [eligible[f['id']] for f in pending if f['id'] in eligible]
                 for feed in list(pending):
                     host = origin(feed['url'])
                     if len(active) >= self.concurrency:

@@ -7,6 +7,9 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = PROJECT_ROOT / "data" / "news.db"
 DATABASE_URL = os.environ.get("DATABASE_URL")
+DB_POOL_MAX_SIZE = int(os.environ.get("DB_POOL_MAX_SIZE", "4"))
+if DB_POOL_MAX_SIZE < 1:
+    raise ValueError("DB_POOL_MAX_SIZE must be at least 1")
 REFRESH_INTERVAL_MINUTES = 30
 RECENCY_WINDOW_HOURS = 48
 PIPELINE_CONCURRENCY = max(1, min(8, int(os.environ.get("PIPELINE_CONCURRENCY", "3"))))

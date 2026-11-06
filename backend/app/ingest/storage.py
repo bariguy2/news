@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from html import unescape
-import json
+from itertools import batched
 import logging
 import random
 import re
@@ -13,48 +13,30 @@ from app import db
 from app.config import RECENCY_WINDOW_HOURS
 from app.ingest.http import origin
 from app.ingest.identity import canonical_url
+from app.feed_cache import invalidate_feed
+from app.ingest.schedule import get_schedule, invalidate_schedule, parse_categories, read_schedule
 
 logger = logging.getLogger(__name__)
+ENTRY_BATCH_SIZE = 150  # Six binds per discovery row stay below SQLite's 999-bind limit.
 
 
 def selected_categories(conn, *, lock=False):
     suffix = ' FOR SHARE' if lock and not isinstance(conn, sqlite3.Connection) else ''
     row = conn.execute('SELECT selected_categories FROM preferences WHERE id = 1' + suffix).fetchone()
-    try:
-        values = json.loads(row['selected_categories']) if row else []
-        return list(dict.fromkeys(v.strip() for v in values if isinstance(v, str) and v.strip())) if isinstance(values, list) else []
-    except (ValueError, TypeError):
-        return []
+    return parse_categories(row['selected_categories']) if row else []
 
 
 def due_sources(now=None):
-    now = now or datetime.now(UTC)
-    with db.get_conn() as conn:
-        categories = selected_categories(conn)
-        rows = [dict(r) for r in conn.execute('''SELECT f.*, s.next_fetch_at, s.etag,
-            s.last_modified, s.effective_url, s.last_attempt_at, s.cooldown_until,
-            s.failure_count FROM feeds f JOIN feed_fetch_state s ON f.id = s.feed_id
-            ORDER BY s.next_fetch_at, f.id''').fetchall()]
-    cooldowns = {}
-    for row in rows:
-        if row['cooldown_until']:
-            for url in (row['url'], row['effective_url'] or row['url']):
-                key = origin(url)
-                cooldowns[key] = max(cooldowns.get(key, ''), row['cooldown_until'])
-    return [row for row in rows if row['enabled'] and row['category'] in categories
-            and row['next_fetch_at'] <= now.isoformat()
-            and all(cooldowns.get(origin(url), '') <= now.isoformat()
-                    for url in (row['url'], row['effective_url'] or row['url']))]
+    return get_schedule().due_sources(now)
 
 
 def request_refresh():
     """Coalesce triggers; retries and publisher cooldowns cannot be bypassed."""
     now = datetime.now(UTC)
     def update(conn):
-        categories = selected_categories(conn)
-        for row in conn.execute('''SELECT f.id, f.category, s.* FROM feeds f
-            JOIN feed_fetch_state s ON s.feed_id = f.id WHERE f.enabled = 1''').fetchall():
-            if row['category'] not in categories or row['failure_count']:
+        # Writers always read committed state directly, never a cached snapshot.
+        for row in read_schedule(conn).selected_sources():
+            if row['failure_count']:
                 continue
             earliest = now
             if row['last_attempt_at']:
@@ -65,6 +47,7 @@ def request_refresh():
                 conn.execute('UPDATE feed_fetch_state SET next_fetch_at = ? WHERE feed_id = ?',
                              (earliest.isoformat(), row['id']))
     db.write_transaction(update)
+    invalidate_schedule()
 
 
 def plain_text(value, limit):
@@ -92,39 +75,91 @@ def entry_values(entry, now):
     return url, key, title, stamp.isoformat() if stamp else None, plain_text(entry.get('summary'), 12000)
 
 
+def _remember_article(matches, row):
+    matches['url', row['url']] = row
+    if row['canonical_url'] is not None:
+        matches['canonical_url', row['canonical_url']] = row
+
+
+def _load_article_matches(conn, identities, matches):
+    urls, keys = zip(*identities)
+    urls = tuple(dict.fromkeys(urls))
+    keys = tuple(dict.fromkeys(keys))
+    url_marks = ', '.join('?' for _ in urls)
+    key_marks = ', '.join('?' for _ in keys)
+    # Keep matched articles available through discovery writes, even during retention.
+    lock = ' FOR KEY SHARE' if isinstance(conn, db.PostgresConnection) else ''
+    rows = conn.execute(f'''SELECT id, url, canonical_url, title, raw_excerpt FROM articles
+        WHERE url IN ({url_marks}) OR canonical_url IN ({key_marks})
+        ORDER BY id{lock}''', (*urls, *keys)).fetchall()
+    for row in rows:
+        _remember_article(matches, row)
+
+
+def _matched_article(matches, url, key):
+    exact = matches.get(('url', url))
+    canonical = matches.get(('canonical_url', key))
+    if exact is None:
+        return canonical
+    # A legacy exact URL can point at a different row from its canonical key.
+    return exact if canonical is None or exact['id'] < canonical['id'] else canonical
+
+
+def _record_discoveries(conn, feed, discoveries, seen_at):
+    values = ', '.join('(?, ?, ?, ?, ?, ?)' for _ in discoveries)
+    parameters = []
+    for article_id, url in discoveries:
+        parameters.extend((article_id, feed['id'], url, feed['category'], seen_at, seen_at))
+    conn.execute(f'''INSERT INTO article_discoveries
+        (article_id, feed_id, observed_url, category, first_seen_at, last_seen_at)
+        VALUES {values} ON CONFLICT(article_id, feed_id, observed_url)
+        DO UPDATE SET last_seen_at = excluded.last_seen_at''', parameters)
+
+
 def store_entries(conn, feed, entries, now):
     counts = {'inserted': 0, 'duplicate': 0, 'rejected': 0, 'changed': 0}
     inserted_ids = []
+    valid_entries = []
     for entry in entries:
         values = entry_values(entry, now)
         if values is None:
             counts['rejected'] += 1
-            continue
-        url, key, title, published, excerpt = values
-        inserted = conn.execute('''INSERT INTO articles
-            (feed_id, url, canonical_url, title, source, category, published_at,
-             fetched_at, discovered_at, raw_excerpt, summary_status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unrequested')
-            ON CONFLICT DO NOTHING RETURNING id''',
-            (feed['id'], url, key, title, feed['name'], feed['category'], published,
-             now.isoformat(), now.isoformat(), excerpt)).fetchone()
-        if inserted:
-            article_id = inserted['id']
-            inserted_ids.append(article_id)
-            counts['inserted'] += 1
         else:
-            existing = conn.execute('''SELECT id, title, raw_excerpt FROM articles
-                WHERE url = ? OR canonical_url = ? ORDER BY id LIMIT 1''', (url, key)).fetchone()
+            valid_entries.append(values)
+
+    seen_at = now.isoformat()
+    for batch in batched(valid_entries, ENTRY_BATCH_SIZE):
+        matches = {}
+        _load_article_matches(conn, (values[:2] for values in batch), matches)
+        # Collapse identical sightings for the upsert while counting each RSS entry.
+        discoveries = {}
+        for url, key, title, published, excerpt in batch:
+            existing = _matched_article(matches, url, key)
             if existing is None:
-                raise RuntimeError('Article identity conflict without representative')
-            article_id = existing['id']
+                inserted = conn.execute('''INSERT INTO articles
+                    (feed_id, url, canonical_url, title, source, category, published_at,
+                     fetched_at, discovered_at, raw_excerpt, summary_status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unrequested')
+                    ON CONFLICT DO NOTHING RETURNING id''',
+                    (feed['id'], url, key, title, feed['name'], feed['category'], published,
+                     seen_at, seen_at, excerpt)).fetchone()
+                if inserted is not None:
+                    article_id = inserted['id']
+                    _remember_article(matches, dict(id=article_id, url=url, canonical_url=key,
+                                                   title=title, raw_excerpt=excerpt))
+                    inserted_ids.append(article_id)
+                    counts['inserted'] += 1
+                    discoveries[article_id, url] = None
+                    continue
+                # Another publisher transaction can win after the batch lookup.
+                _load_article_matches(conn, ((url, key),), matches)
+                existing = _matched_article(matches, url, key)
+                if existing is None:
+                    raise RuntimeError('Article identity conflict without representative')
             counts['duplicate'] += 1
             counts['changed'] += int(existing['title'] != title or (existing['raw_excerpt'] or '') != excerpt)
-        conn.execute('''INSERT INTO article_discoveries
-            (article_id, feed_id, observed_url, category, first_seen_at, last_seen_at)
-            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(article_id, feed_id, observed_url)
-            DO UPDATE SET last_seen_at = excluded.last_seen_at''',
-            (article_id, feed['id'], url, feed['category'], now.isoformat(), now.isoformat()))
+            discoveries[existing['id'], url] = None
+        _record_discoveries(conn, feed, discoveries, seen_at)
     return inserted_ids, counts
 
 
@@ -133,15 +168,15 @@ def publish(feed, result, *, now=None, jitter=None):
     jitter = random.uniform(0, 15) if jitter is None else jitter
     run_id = str(uuid4())
     def transaction(conn):
-        if feed['category'] not in selected_categories(conn, lock=True):
-            return None
-        suffix = ' FOR SHARE' if not isinstance(conn, sqlite3.Connection) else ''
-        current = conn.execute('SELECT enabled, url, category FROM feeds WHERE id = ?' + suffix,
-                               (feed['id'],)).fetchone()
-        if not current or not current['enabled'] or current['url'] != feed['url'] or current['category'] != feed['category']:
+        suffix = ' FOR SHARE OF f, p' if not isinstance(conn, sqlite3.Connection) else ''
+        current = conn.execute('''SELECT f.enabled, f.url, f.category, s.*, p.selected_categories
+            FROM feeds f JOIN feed_fetch_state s ON s.feed_id = f.id
+            JOIN preferences p ON p.id = 1 WHERE f.id = ?''' + suffix, (feed['id'],)).fetchone()
+        if (not current or feed['category'] not in parse_categories(current['selected_categories'])
+                or not current['enabled'] or current['url'] != feed['url'] or current['category'] != feed['category']):
             return None
         ids, counts = store_entries(conn, feed, result.entries, result.started_at)
-        state = conn.execute('SELECT * FROM feed_fetch_state WHERE feed_id = ?', (feed['id'],)).fetchone()
+        state = current
         healthy = result.outcome in ('ok', 'not_modified')
         failures = 0 if healthy else state['failure_count'] + 1
         seconds = max(30, feed['poll_seconds']) if healthy else min(1800, 120 * 2 ** min(failures - 1, 4))
@@ -175,8 +210,11 @@ def publish(feed, result, *, now=None, jitter=None):
              counts['duplicate'], counts['rejected'], counts['changed']))
         return ids
     ids = db.write_transaction(transaction)
+    invalidate_schedule()
     if ids is None:
         return []
+    if result.entries:
+        invalidate_feed()
     committed_at = datetime.now(UTC).isoformat()
     try:
         # Commit acknowledgement is only known after the publication transaction.
@@ -196,4 +234,7 @@ def retain_recent(now=None):
             ((now - timedelta(hours=RECENCY_WINDOW_HOURS)).isoformat(),)).rowcount
         conn.execute('DELETE FROM feed_fetch_runs WHERE finished_at < ?', ((now - timedelta(days=7)).isoformat(),))
         return count
-    return db.write_transaction(transaction)
+    count = db.write_transaction(transaction)
+    if count:
+        invalidate_feed()
+    return count
