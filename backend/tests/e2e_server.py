@@ -36,6 +36,23 @@ with db.get_conn() as conn:
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'done')
         """,
         (
+            # Dedicated activity article: opening it must not mark the reading
+            # flow's article 1 as read or suppress its first-open animation.
+            (
+                9003,
+                feed_id,
+                "https://example.com/activity-story",
+                "Activity measurement story",
+                "Activity Source",
+                "World",
+                "2026-07-05T10:00:00+00:00",
+                "2026-07-05T10:00:00+00:00",
+                "Activity measurement fixture.",
+                "Private activity fixture text",
+                1,
+                "Activity facts are visible in the browser.",
+                "Activity impact is visible in the browser.",
+            ),
             (
                 1,
                 feed_id,

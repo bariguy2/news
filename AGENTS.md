@@ -190,6 +190,16 @@ completed local milestones do not justify deleting it.
 
 ### Dashboard Chrome CI corrections (2026-11-08)
 
+Inspected [PR run 42475605388](https://github.com/bariguy2/news/actions/runs/42475605388)
+for head `e94e5a199ae8c4a86c897d065f5e860989365553`: backend, frontend and build
+succeeded; Chrome had twelve passes and two failures. Earlier overflow/target
+assertions passed. Remaining failures were programmatic focus not activating
+`:focus-visible`, and activity viewing marking article 1 read before the reading
+flow's first-open animation. Corrected the keyboard check to enter with Tab and
+assigned activity viewing a dedicated article, with assertions preserving article
+1's read/source-open state. User authorized running pipelines and fixing failures;
+corrected-revision CI verification is in progress.
+
 User-provided push and pull-request Chrome logs both report the same three
 failures and eleven passes: mobile dashboard overflow, a 20.47px privacy-control
 target and onboarding skipped after a preceding test saved shared preferences.

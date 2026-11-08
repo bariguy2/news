@@ -37,7 +37,10 @@ test('operator dashboard is private and source controls persist through reports'
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Service health', exact: true }).click()
   const sources = page.getByRole('region', { name: 'Source health data', exact: true })
-  await sources.focus()
+  // Enter the region by keyboard: focus() after a pointer click does not imply
+  // :focus-visible. The closed generation-chart disclosure precedes this table.
+  await page.getByText('View chart data', { exact: true }).last().focus()
+  await page.keyboard.press('Tab')
   await expect(sources).toBeFocused()
   await expect(sources).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('ArrowRight')
@@ -52,14 +55,15 @@ test('operator dashboard is private and source controls persist through reports'
 
 test('a summary view records aggregate activity and browser opt-out removes session details', async ({ page }) => {
   const preferencesBefore = await (await page.request.get(`${backendURL}/api/preferences`)).json()
+  const readingArticleBefore = await (await page.request.get(`${backendURL}/api/articles/1`)).json()
   // This test exercises real activity storage, not onboarding. Reader bootstrap
   // is scoped to this browser so the shared fixture remains fresh for news-flow.
   await page.route('**/api/preferences', (route) => route.request().method() === 'GET'
-    ? route.fulfill({ json: { onboarded: true, selected_categories: ['Tech'] } })
+    ? route.fulfill({ json: { onboarded: true, selected_categories: ['World'] } })
     : route.continue())
-  await page.goto('/article/1')
+  await page.goto('/article/9003')
   await page.bringToFront()
-  await expect(page.getByRole('heading', { name: 'Browser-tested technology story' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Activity measurement story' })).toBeVisible()
   await expect.poll(async () => (await page.context().cookies()).some((cookie) => cookie.name === 'news_activity')).toBe(true)
   await page.waitForTimeout(1200)
   const timingSaved = page.waitForResponse((response) => response.url().includes('/api/activity/events')
@@ -70,10 +74,13 @@ test('a summary view records aggregate activity and browser opt-out removes sess
   await page.getByLabel('Password', { exact: true }).fill('dashboard-browser-fixture')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('button', { name: 'Activity', exact: true }).click()
-  await expect(page.getByRole('link', { name: 'Article 1', exact: true })).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole('link', { name: 'Article 9003', exact: true })).toBeVisible({ timeout: 20000 })
   await page.goto('/feed')
   await page.getByText('Activity privacy', { exact: true }).click()
   await page.getByRole('checkbox', { name: /Allow anonymous activity/ }).uncheck()
   await expect.poll(async () => (await page.context().cookies()).some((cookie) => cookie.name === 'news_activity')).toBe(false)
   expect(await (await page.request.get(`${backendURL}/api/preferences`)).json()).toEqual(preferencesBefore)
+  const readingArticleAfter = await (await page.request.get(`${backendURL}/api/articles/1`)).json()
+  expect(readingArticleAfter.read_at).toEqual(readingArticleBefore.read_at)
+  expect(readingArticleAfter.original_opened_at).toEqual(readingArticleBefore.original_opened_at)
 })

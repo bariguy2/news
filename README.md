@@ -1261,6 +1261,10 @@ keyboard scrolling. Its activity flow stubs reader-bootstrap preferences within
 that browser, exercises real activity APIs and verifies the shared server's
 preferences remain unchanged for subsequent onboarding tests. Reader target-size
 coverage includes the activity-privacy disclosure.
+Activity viewing uses its own article fixture and checks that the reading-flow
+article's read/source-open timestamps stay unchanged. Keyboard focus-ring checks
+enter scroll regions with Tab rather than assuming programmatic focus implies
+keyboard input.
 Application suites/builds remain CI-only. Record actual tested SHA and job results;
 static checks do not establish performance, browser behavior or live availability.
 The existing four CI jobs automatically discover the dashboard backend tests
