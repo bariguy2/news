@@ -19,8 +19,29 @@ test('operator dashboard is private and source controls persist through reports'
   await disabled.getByRole('button', { name: 'Enable', exact: true }).click()
   await page.getByRole('button', { name: 'Confirm action' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Action result: enabled' })).toBeVisible()
+  for (const width of [320, 390, 430, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const tab of ['Service health', 'Activity']) {
+      await page.getByRole('button', { name: tab, exact: true }).click()
+      await expect(page.getByRole('heading', {
+        name: tab === 'Service health' ? 'Source health' : 'Summary viewing time by article', exact: true,
+      })).toBeVisible()
+      // Expanded chart tables must stay within the page as well.
+      for (const summary of await page.getByText('View chart data', { exact: true }).all()) {
+        await summary.click()
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `${tab} must fit the ${width}px viewport`).toBe(true)
+    }
+  }
   await page.setViewportSize({ width: 390, height: 844 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Service health', exact: true }).click()
+  const sources = page.getByRole('region', { name: 'Source health data', exact: true })
+  await sources.focus()
+  await expect(sources).toBeFocused()
+  await expect(sources).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => sources.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
   await page.screenshot({ path: 'test-results/dashboard-mobile.png', fullPage: true })
   await page.getByRole('button', { name: 'Activity', exact: true }).click()
   await expect(page.getByText('Recently active sessions')).toBeVisible()
@@ -30,7 +51,12 @@ test('operator dashboard is private and source controls persist through reports'
 })
 
 test('a summary view records aggregate activity and browser opt-out removes session details', async ({ page }) => {
-  await page.request.post(`${backendURL}/api/preferences`, { data: { selected_categories: ['Tech'] } })
+  const preferencesBefore = await (await page.request.get(`${backendURL}/api/preferences`)).json()
+  // This test exercises real activity storage, not onboarding. Reader bootstrap
+  // is scoped to this browser so the shared fixture remains fresh for news-flow.
+  await page.route('**/api/preferences', (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { onboarded: true, selected_categories: ['Tech'] } })
+    : route.continue())
   await page.goto('/article/1')
   await page.bringToFront()
   await expect(page.getByRole('heading', { name: 'Browser-tested technology story' })).toBeVisible()
@@ -49,4 +75,5 @@ test('a summary view records aggregate activity and browser opt-out removes sess
   await page.getByText('Activity privacy', { exact: true }).click()
   await page.getByRole('checkbox', { name: /Allow anonymous activity/ }).uncheck()
   await expect.poll(async () => (await page.context().cookies()).some((cookie) => cookie.name === 'news_activity')).toBe(false)
+  expect(await (await page.request.get(`${backendURL}/api/preferences`)).json()).toEqual(preferencesBefore)
 })

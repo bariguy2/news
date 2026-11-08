@@ -1,6 +1,7 @@
 # Local admin dashboard and activity implementation
 
-Status: implementation in the working tree; acceptance pending.
+Status: implementation committed as `803e15d`; Chrome CI corrections in the
+working tree; acceptance pending.
 Original proposal: 2026-11-06. Scope agreed and implementation started: 2026-11-08.
 
 ## Agreed outcome
@@ -84,8 +85,8 @@ CI does not establish live provider/database availability or deployed permission
 | Check | Closure condition | Current evidence |
 | --- | --- | --- |
 | Backend contracts | SQLite and full disposable PostgreSQL schema tests pass for authorization, CSRF, migrations/RLS setup, deduplication, source controls, queue identity/recovery, retention and report correctness; reporting recovery covers commit failures and overlapping writes. | Regression tests added; CI not run/inspected for this working tree. |
-| Browser behavior | Frontend and Chrome jobs verify independent admin access, reviewed actions, missing/stale states, hidden polling, viewing-time lifecycle and opt-out; production build passes. | Unit/E2E coverage added; local application tests/builds not run by policy. |
-| CI evidence | Record the actual tested revision, run URL and all four job results. Separate disposable CI databases and controlled provider responses from live availability and permissions. | Working tree based on `d79b658`; CI results for these changes remain pending. |
+| Browser behavior | Frontend and Chrome jobs verify independent admin access, reviewed actions, missing/stale states, hidden polling, viewing-time lifecycle and opt-out; production build passes. | User-provided push/PR Chrome logs each show three failures (overflow, target size, shared preferences) and eleven passes. Corrections and expanded regression coverage added; rerun pending. Local application tests/builds not run by policy. |
+| CI evidence | Record the actual tested revision, run URL and all four job results. Separate disposable CI databases and controlled provider responses from live availability and permissions. | Corrections based on `803e15d`; pasted run URLs/SHAs unknown. Other job outcomes uninspected; corrected-revision results pending. |
 
 Follow [repository verification policy](../AGENTS.md#verification-workflow):
 application suites/builds belong to GitHub CI unless local execution is explicitly

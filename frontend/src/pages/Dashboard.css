@@ -5,7 +5,7 @@
 .operator-page p { line-height: 1.6; }
 .operator-header, .operator-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 .operator-toolbar { margin: 16px 0 24px; padding-bottom: 16px; border-bottom: 1px solid #c8d5d0; }
-.operator-page button, .operator-page select, .operator-page input { font: inherit; border: 1px solid #a4b8ae; border-radius: 8px; padding: 9px 13px; background: white; color: #18312e; }
+.operator-page button, .operator-page select, .operator-page input { max-width: 100%; font: inherit; border: 1px solid #a4b8ae; border-radius: 8px; padding: 9px 13px; background: white; color: #18312e; }
 .operator-page button { cursor: pointer; }
 .operator-page button[aria-pressed=true], .operator-login button { background: #1e5043; color: white; }
 .operator-page button:disabled { opacity: .5; cursor: not-allowed; }
@@ -19,8 +19,9 @@
 .operator-card small, .operator-caption { color: #536b63; font-size: .83rem; }
 .operator-card-warning { background: #fff4df; border-color: #d5a667; }
 .operator-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.operator-panel { background: white; border: 1px solid #d4dfd6; border-radius: 12px; padding: 24px; margin-bottom: 24px; }
-.operator-table { overflow-x: auto; }
+.operator-panel { min-width: 0; background: white; border: 1px solid #d4dfd6; border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+.operator-table { max-width: 100%; overflow-x: auto; }
+.operator-table:focus-visible { outline: 3px solid #b36c21; outline-offset: 3px; }
 .operator-page table { width: 100%; border-collapse: collapse; text-align: left; font-size: .88rem; }
 .operator-page th, .operator-page td { padding: 12px 10px; border-bottom: 1px solid #e0e7e1; vertical-align: top; }
 .operator-page th { font-weight: 600; }
@@ -39,6 +40,7 @@
 .operator-page details summary { cursor: pointer; padding: 8px 0; }
 .operator-page li { overflow-wrap: anywhere; line-height: 1.6; }
 .activity-notice { max-width: 1000px; margin: 32px auto; padding: 12px 24px; color: #536b63; font-size: .8rem; line-height: 1.6; }
-.activity-notice summary { cursor: pointer; }
+.activity-notice summary { min-width: 44px; min-height: 44px; padding: 12px; cursor: pointer; }
+.activity-notice summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .activity-notice input { margin-right: 8px; }
 @media (max-width: 650px) { .operator-page { padding: 20px 14px; } .operator-grid { grid-template-columns: 1fr; } .operator-panel { padding: 16px; } .operator-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .operator-card { padding: 12px; } .operator-card strong { font-size: 1.15rem; } }

@@ -57,8 +57,9 @@ function Trend({ report, metrics, label, average = false }) {
         <span style={{ height: row.value == null ? 0 : `${100 * row.value / max}%` }} />
       </div>)}</div>
     <p className="operator-caption">{dates[0].day} — {dates.at(-1).day} · {average ? 'UTC daily measured averages (seconds)' : 'UTC daily recorded totals'}</p>
-    <details><summary>View chart data</summary><table><thead><tr><th>Date (UTC)</th><th>{average ? 'Average seconds' : 'Recorded count'}</th></tr></thead>
-      <tbody>{dates.map((row) => <tr key={row.day}><td>{row.day}</td><td>{row.value == null ? 'Not measured' : average ? row.value.toFixed(1) : row.value}</td></tr>)}</tbody></table></details>
+    <details><summary>View chart data</summary><div className="operator-table" tabIndex={0} role="region" aria-label={`${label} data`}>
+      <table><thead><tr><th>Date (UTC)</th><th>{average ? 'Average seconds' : 'Recorded count'}</th></tr></thead>
+      <tbody>{dates.map((row) => <tr key={row.day}><td>{row.day}</td><td>{row.value == null ? 'Not measured' : average ? row.value.toFixed(1) : row.value}</td></tr>)}</tbody></table></div></details>
   </section>
 }
 
@@ -87,7 +88,7 @@ function Health({ report, propose }) {
     </section>
     <Trend report={report} metrics={['generation_ms']} label="Generation speed over time" average />
     <section className="operator-panel"><h2>Source health</h2><p>Disabled and unselected sources are inactive. Refresh respects backoff and publisher cooldowns.</p>
-      <div className="operator-table"><table><thead><tr><th>Source</th><th>State</th><th>Last success</th><th>Next attempt</th><th>Actions</th></tr></thead>
+      <div className="operator-table" tabIndex={0} role="region" aria-label="Source health data"><table><thead><tr><th>Source</th><th>State</th><th>Last success</th><th>Next attempt</th><th>Actions</th></tr></thead>
         <tbody>{report.sources.map((source) => <tr key={source.feed_id}>
           <th scope="row">{source.name}<small>{source.category}</small></th><td><span className={`operator-state state-${source.state}`}>{source.state}</span>
             {source.error_code && <small>{source.error_code} {source.http_status || ''}</small>}</td>
@@ -100,8 +101,8 @@ function Health({ report, propose }) {
       <p>List-price estimates, including reservations for uncertain calls; these are not invoices. Budgets below are for the current UTC month.</p>
       <p>{count(report, 'ai_retry')} automatic provider retries recorded in this window.</p>
       <div className="operator-cards">{report.budgets.map((budget) => <Card key={budget.scope} label={`${budget.scope} budget remaining`} value={money(budget.remaining_nano)} note={`${money(budget.used_nano)} accounted of ${money(budget.limit_nano)}`} />)}</div>
-      <table><thead><tr><th>Scope</th><th>Outcome</th><th>Attempts</th><th>Estimated cost</th></tr></thead>
-        <tbody>{report.ai_attempts.map((row) => <tr key={`${row.scope}:${row.status}`}><td>{row.scope}</td><td>{row.status}</td><td>{row.attempts}</td><td>{money(row.estimated_nano)}</td></tr>)}</tbody></table>
+      <div className="operator-table" tabIndex={0} role="region" aria-label="AI usage data"><table><thead><tr><th>Scope</th><th>Outcome</th><th>Attempts</th><th>Estimated cost</th></tr></thead>
+        <tbody>{report.ai_attempts.map((row) => <tr key={`${row.scope}:${row.status}`}><td>{row.scope}</td><td>{row.status}</td><td>{row.attempts}</td><td>{money(row.estimated_nano)}</td></tr>)}</tbody></table></div>
       {!report.ai_attempts.length && <p>No AI attempts recorded in this window.</p>}
     </section>
     <section className="operator-panel"><h2>Recovery</h2>
@@ -136,7 +137,7 @@ function Activity({ report }) {
     <p>Daily session counts are distinct within each day. Adding days does not produce a unique-person count.
       Views crossing UTC midnight are measured as separate daily segments.</p>
     <section className="operator-panel"><h2>Summary viewing time by article</h2><p>Top 20 measured summary versions. Longer time can indicate interest, confusion or an unattended screen.</p>
-      <div className="operator-table"><table><thead><tr><th>Article / version</th><th>Measured views</th><th>Total</th><th>Average</th></tr></thead>
+      <div className="operator-table" tabIndex={0} role="region" aria-label="Summary viewing data"><table><thead><tr><th>Article / version</th><th>Measured views</th><th>Total</th><th>Average</th></tr></thead>
         <tbody>{report.viewing.map((row) => <tr key={row.version_id}><th scope="row">{row.article_id ? <Link to={`/article/${row.article_id}`}>Article {row.article_id}</Link> : 'Expired article'}<small>{row.version_id}</small></th>
           <td>{row.measured_views}</td><td>{duration(row.milliseconds)}</td><td>{duration(row.measured_views ? row.milliseconds / row.measured_views : null)}</td></tr>)}</tbody></table></div>
       {!report.viewing.length && <p>No measured summary views in this window.</p>}

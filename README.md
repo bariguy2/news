@@ -1256,6 +1256,11 @@ grants. It does not inspect live Supabase roles or deployed permissions.
 Frontend regression tests cover route independence, action review, stale reports,
 hidden polling, foreground timing, sleep and opt-out. `frontend/e2e/dashboard.spec.js`
 uses the existing isolated fixture server and its public test-only password.
+It checks both dashboard views at 320/390/430/1280px, expanded chart tables and
+keyboard scrolling. Its activity flow stubs reader-bootstrap preferences within
+that browser, exercises real activity APIs and verifies the shared server's
+preferences remain unchanged for subsequent onboarding tests. Reader target-size
+coverage includes the activity-privacy disclosure.
 Application suites/builds remain CI-only. Record actual tested SHA and job results;
 static checks do not establish performance, browser behavior or live availability.
 The existing four CI jobs automatically discover the dashboard backend tests

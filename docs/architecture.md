@@ -415,6 +415,10 @@ automatic remediation, personalized ranking or account analytics is implemented.
 metric definitions, retention, thresholds and limitations. New regression entry
 points are `backend/tests/test_dashboard.py`, `frontend/src/activity.test.js`,
 `frontend/src/pages/Dashboard.test.jsx`, and `frontend/e2e/dashboard.spec.js`.
+Dashboard tables scroll within keyboard-focusable regions on narrow screens;
+the reader privacy disclosure retains a minimum 44px target. The activity E2E
+flow stubs only browser preference reads, leaving shared fixture onboarding state
+unchanged while exercising real activity persistence.
 PostgreSQL dashboard tests use a complete disposable test schema; existing other
 PostgreSQL fixtures retain their documented narrower coverage. See AGENTS for
 pending acceptance, rather than treating this architecture description as a pass.

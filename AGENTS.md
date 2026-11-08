@@ -188,6 +188,24 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Dashboard Chrome CI corrections (2026-11-08)
+
+User-provided push and pull-request Chrome logs both report the same three
+failures and eleven passes: mobile dashboard overflow, a 20.47px privacy-control
+target and onboarding skipped after a preceding test saved shared preferences.
+Run URLs and tested SHAs were not supplied; other job results remain uninspected.
+Corrections on base `803e15d`: contain all dashboard tables in keyboard-focusable
+horizontal scroll regions, allow narrow panels/controls to fit, and give the
+activity-privacy disclosure a minimum 44px target. The activity browser test now
+stubs only its reader bootstrap preferences and verifies shared preferences stay
+unchanged; real activity APIs remain exercised. Browser coverage now checks both
+dashboard views and expanded charts at four widths, keyboard table scrolling,
+and names undersized targets in failure output. CI rerun remains required.
+Both changed browser specs pass JavaScript syntax checks; 67 documentation
+links/anchors and whitespace checks pass. JSX/browser layout validation remains
+for CI. No application suites/builds, service restarts or live data changes were
+performed locally, and no task-owned processes were started.
+
 ### Local operator dashboard and aggregate activity (2026-11-08)
 
 Implemented a local-only `/admin` route independent of reader onboarding, private
@@ -243,7 +261,7 @@ dispatched, and no services were started or stopped for this setup.
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |
-| Dashboard and activity acceptance | Uncommitted working tree based on `d79b658`; implementation SHA unknown | Inspect backend SQLite/PostgreSQL, frontend, Chrome and build CI on the committed revision; record tested SHA, run URL and all four successful job outcomes. | Coverage and CI output artifacts configured; execution/results pending. Separate live/restart/overhead acceptance removed by user instruction. Static review does not close acceptance. |
+| Dashboard and activity acceptance | Implementation `803e15d`; Chrome corrections uncommitted on that base. Pasted CI run SHAs unknown. | Inspect backend SQLite/PostgreSQL, frontend, Chrome and build CI on the corrected committed revision; record tested SHA, run URL and all four successful job outcomes. | User-provided push/PR Chrome logs show 3 failures and 11 passes in each; corrections added, rerun pending. Other jobs uninspected. Separate live/restart/overhead acceptance removed by user instruction. |
 
 
 ### Backend logging and read-only diagnostics (2026-11-06)
