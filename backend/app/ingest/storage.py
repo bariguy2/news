@@ -31,23 +31,30 @@ def due_sources(now=None):
     return get_schedule().due_sources(now)
 
 
-def request_refresh():
-    """Coalesce triggers; retries and publisher cooldowns cannot be bypassed."""
+def schedule_refresh(conn, feed_id=None):
+    """Database-only refresh shared by public refresh and operator transactions."""
     now = datetime.now(UTC)
-    def update(conn):
-        # Writers always read committed state directly, never a cached snapshot.
-        for row in read_schedule(conn).selected_sources():
-            if row['failure_count']:
-                continue
-            earliest = now
-            if row['last_attempt_at']:
-                earliest = max(earliest, datetime.fromisoformat(row['last_attempt_at']) + timedelta(seconds=30))
-            if row['cooldown_until']:
-                earliest = max(earliest, datetime.fromisoformat(row['cooldown_until']))
-            if row['next_fetch_at'] > earliest.isoformat():
-                conn.execute('UPDATE feed_fetch_state SET next_fetch_at = ? WHERE feed_id = ?',
-                             (earliest.isoformat(), row['id']))
-    db.write_transaction(update)
+    changed = 0
+    for row in read_schedule(conn).selected_sources():
+        if feed_id is not None and row['id'] != feed_id:
+            continue
+        if row['failure_count']:
+            continue
+        earliest = now
+        if row['last_attempt_at']:
+            earliest = max(earliest, datetime.fromisoformat(row['last_attempt_at']) + timedelta(seconds=30))
+        if row['cooldown_until']:
+            earliest = max(earliest, datetime.fromisoformat(row['cooldown_until']))
+        if row['next_fetch_at'] > earliest.isoformat():
+            conn.execute('UPDATE feed_fetch_state SET next_fetch_at = ? WHERE feed_id = ?',
+                         (earliest.isoformat(), row['id']))
+            changed += 1
+    return changed
+
+
+def request_refresh(feed_id=None):
+    """Coalesce triggers; retries and publisher cooldowns cannot be bypassed."""
+    db.write_transaction(lambda conn: schedule_refresh(conn, feed_id))
     invalidate_schedule()
 
 
@@ -222,6 +229,9 @@ def publish(feed, result, *, now=None, jitter=None):
     if result.entries:
         invalidate_feed()
     committed_at = datetime.now(UTC).isoformat()
+    from app.dashboard_store import feed_result
+    feed_result(run_id, feed['id'], result.outcome,
+                max(0, int((datetime.now(UTC) - result.started_at).total_seconds() * 1000)))
     try:
         # Commit acknowledgement is only known after the publication transaction.
         # Missing telemetry stays unknown; it cannot undo or retry publication.

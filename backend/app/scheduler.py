@@ -28,6 +28,8 @@ from app.summarize.style import SummaryStyle
 from app.summary_progress import start_batch, update_article, finish_article, interrupt_batch
 from app.feed_cache import invalidate_feed
 from app.telemetry import event, log_context, timed
+from app.telemetry import operation_id
+from app import dashboard_store as dashboard
 
 
 logger = logging.getLogger(__name__)
@@ -103,6 +105,7 @@ def _process_article(article: dict[str, object], style: SummaryStyle) -> Article
 
     try:
         event('summary_started')
+        dashboard.stage(article_id, operation_id(), 'extracting')
         update_article(article_id, 'extracting', 2)
         with timed('extraction'):
             extracted_text, extraction_ok = extract_full_text(str(article["url"]))
@@ -112,6 +115,7 @@ def _process_article(article: dict[str, object], style: SummaryStyle) -> Article
             if extraction_ok and extracted_text
             else str(article["raw_excerpt"] or "")
         )
+        dashboard.stage(article_id, operation_id(), 'summarizing')
         with timed('generation'):
             summary = summarize_text(summary_input, style=style, on_progress=lambda stage, percent:
                                      update_article(article_id, stage, percent))
@@ -230,8 +234,8 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
             ).fetchall()
             for article in auto_articles:
                 conn.execute(
-                    "UPDATE articles SET summary_status = 'pending' WHERE id = ?",
-                    (article['id'],),
+                    "UPDATE articles SET summary_status = 'pending', summary_requested_at=?, summary_request_id=? WHERE id = ?",
+                    (now.isoformat(), uuid4().hex, article['id']),
                 )
         if fetch_feeds:
             conn.commit()
@@ -282,9 +286,12 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
                 result = ArticleResult(article_id, None, False, None)
 
             with log_context(article_id=article_id, operation_id=future.news_operation_id, request_id=None):
+                dashboard.stage(article_id, future.news_operation_id, 'saving')
                 with timed('summary_commit'):
                     success = write_transaction(lambda writer: _save_article_result(writer, result))
                 event('summary_finished', outcome='saved' if success else 'failed')
+                dashboard.finished(article_id, future.news_operation_id, success)
+                dashboard.pulse('summaries', 'running')
             invalidate_feed()
             if success:
                 summarized_count += 1
@@ -349,7 +356,11 @@ def _run_legacy_pipeline(*, fetch_feeds: bool = True) -> None:
 def run_requested_summaries() -> None:
     """Drain persisted summary requests without fetching RSS again."""
     if not _summary_shutdown.is_set():
-        _run_legacy_pipeline(fetch_feeds=False)
+        dashboard.pulse('summaries', 'running')
+        try:
+            _run_legacy_pipeline(fetch_feeds=False)
+        finally:
+            dashboard.pulse('summaries', 'running' if _pipeline_running else 'idle')
 
 
 def run_pipeline(*, fetch_feeds: bool = True) -> None:
@@ -372,6 +383,8 @@ def create_scheduler() -> BackgroundScheduler:
     """Create the application scheduler with an immediate interval job."""
     _summary_shutdown.clear()
     scheduler = BackgroundScheduler()
+    scheduler.add_job(dashboard.cleanup, 'interval', minutes=5,
+                      id='dashboard-retention', coalesce=True, max_instances=1)
     if COLLECTION_MODE == 'resilient':
         from app.ingest.storage import retain_recent
         scheduler.add_job(run_requested_summaries, 'interval', seconds=10,

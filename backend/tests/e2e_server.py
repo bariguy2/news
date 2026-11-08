@@ -14,10 +14,13 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app import db  # noqa: E402
+from app.operator_auth import password_hash
 from app.summarize.service import Generation
 
 
 TEMP_DIR = tempfile.TemporaryDirectory()
+# Public test-only credential, used solely by this isolated fixture server.
+os.environ['NEWS_ADMIN_PASSWORD_HASH'] = password_hash('dashboard-browser-fixture')
 db.DB_PATH = Path(TEMP_DIR.name) / "news.db"
 db.DATABASE_URL = None
 db.init_db()
@@ -33,6 +36,23 @@ with db.get_conn() as conn:
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'done')
         """,
         (
+            # Dedicated activity article: opening it must not mark the reading
+            # flow's article 1 as read or suppress its first-open animation.
+            (
+                9003,
+                feed_id,
+                "https://example.com/activity-story",
+                "Activity measurement story",
+                "Activity Source",
+                "World",
+                "2026-07-05T10:00:00+00:00",
+                "2026-07-05T10:00:00+00:00",
+                "Activity measurement fixture.",
+                "Private activity fixture text",
+                1,
+                "Activity facts are visible in the browser.",
+                "Activity impact is visible in the browser.",
+            ),
             (
                 1,
                 feed_id,

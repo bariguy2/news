@@ -36,6 +36,7 @@ the repository root.
 
 | Command or action | Data and configuration effects | Network and process effects |
 | --- | --- | --- |
+| `python -m app.operator_auth` | Prompts for an operator password and prints a salted hash; no configuration files are changed. | No services, database access, or network calls. |
 | `git diff --check`, syntax checks, skill manifest validation | Read files; Python compilation writes bytecode caches. No app initialization. | No app services or provider calls. See [static checks](#local-static-and-documentation-checks). |
 | `python -m app.ingest.manage health` | Loads backend dotenv; queries the configured database without `init_db()`. SQLite connection can create a missing directory/file before the query fails. Use an existing initialized database. `--output` writes a report. | Connects to PostgreSQL if selected; no feed/model calls or background service. |
 | `python -m app.ingest.manage verify` (optional `--extract-sample`) | Uses the source catalog, no database initialization/article writes; `--output` writes a report. | Contacts feeds and optionally an article; no AI calls or continuing service. |
@@ -1058,6 +1059,9 @@ to see the tested commit and each job's logs. The browser job uploads
 `chrome-e2e-results` for seven days, including its HTML report, screenshots and
 failure traces when available. Pushes to an open PR can produce both a push run
 and a PR run; the PR run checks the proposed merge with the base branch.
+Backend and frontend jobs also retain `backend-test-output` and
+`frontend-test-output` artifacts for seven days, including output from failed
+tests. Capturing output preserves the test command's failure exit status.
 
 CI uses temporary SQLite data, disposable PostgreSQL 17 for backend integration
 checks, and controlled external-service responses. It
@@ -1078,7 +1082,7 @@ actually executed for that SHA.
 | Check | Current execution | Evidence still needed |
 | --- | --- | --- |
 | SQLite backend, frontend, build, Chrome | Four configured CI jobs; controlled external-service responses and isolated SQLite. | Inspect the tested SHA, push/PR merge context, run URL and relevant job outcomes. |
-| PostgreSQL integration | Backend CI provisions PostgreSQL 17 and sets `NEWS_TEST_POSTGRES_URL`, enabling `test_feed_query_postgres.py` and the existing hosted/collection/reset checks. Local runs without that variable still skip them. | Inspect actual job outcomes for the tested SHA. Fixtures use temporary tables and omit schema creation/RLS statements, so CI does not prove deployed permissions or complete production initialization. |
+| PostgreSQL integration | Backend CI provisions PostgreSQL 17 and sets `NEWS_TEST_POSTGRES_URL`, enabling dashboard, feed-query and existing hosted/collection/reset checks. Local runs without that variable still skip them. | Inspect actual job outcomes for the tested SHA. Dashboard tests exercise complete initialization and RLS in a disposable schema; other fixtures use temporary tables and omit schema creation/RLS statements. CI does not prove deployed permissions. |
 | Launcher/reset/stop shell suites | `tests/test_start.sh`, `test_reset_feed.sh`, and `test_kill.sh` are not invoked by current CI. | Separate authorized lifecycle execution and verified process cleanup on the intended platform. |
 | Documentation and skills | No CI job for manifests, links, anchors, or workflow routing. | [Local documentation checks](#local-static-and-documentation-checks), reporting their actual scope. |
 | Live feeds, models, Supabase, setup helper | Ordinary CI does not establish current external availability, provider quality, freshness, or fresh-machine setup. | Explicitly scoped live checks with isolated data/accounting and recorded environment. |
@@ -1087,3 +1091,191 @@ For unresolved work, update the [acceptance status table](AGENTS.md#outstanding-
 with affected revision, needed check, evidence link, and closure condition. An
 uninspected run stays uninspected; a skipped, queued, or cancelled check is not a
 pass. Documenting a coverage gap does not close it or change the pipeline.
+
+
+## Local operator dashboard
+
+Open `/admin` in the existing local React app. This route is independent of reader
+onboarding and preferences. It provides Service health and Activity views plus
+explicit, reviewed recovery actions. It is not an external uptime monitor and
+cannot monitor a sleeping computer. An already-open page marks a failed/timed-out
+report as unavailable, retaining previous observations as stale. No paid monitoring
+service, reader accounts, Supabase Auth, or Realtime subscription is required.
+
+Operator access is disabled until a password hash is configured. From `backend`,
+run the interactive helper (it prompts without echoing the password):
+
+```sh
+.venv/bin/python -m app.operator_auth
+```
+
+Copy its `NEWS_ADMIN_PASSWORD_HASH=...` output into private `backend/.env` and
+restart the backend through the normal launcher when ready. The helper only
+produces a salted scrypt hash; it does not edit configuration, start services or
+contact a database. Use at least 12 characters. Never put the password/hash in
+frontend environment variables. This implementation has not configured a private
+password on your behalf.
+
+The server checks operator authentication on every `/api/operator/*` report or
+action. Sessions use HttpOnly, SameSite=Strict cookies, expire after eight hours,
+and are invalidated by backend restart or password-hash changes. Mutation requests
+also require the configured local Origin and a session CSRF token. Login attempts
+are limited to five per minute. Loopback client/Host checks reject remote use;
+the Vite proxy forwards the actual peer for this check. Do not expose this service
+through a remote proxy. Remote deployment and account-based admin authorization
+require a separate design.
+
+Vite proxies `/api/operator` and `/api/activity` to `VITE_API_BASE` (default
+`http://localhost:8000`), keeping these cookie-bearing requests same-origin. Use
+consistent `localhost` or `127.0.0.1` hosts for frontend and backend and set
+`FRONTEND_ORIGIN` for a non-default frontend address. Production/preview hosting
+of this dashboard is not configured by this change.
+
+### Dashboard measurements and actions
+
+Reports refresh every 15 seconds while visible, pause in hidden tabs and use a
+five-second server report cache. Client requests time out after ten seconds.
+Windows are **today UTC**, the last seven UTC calendar days, or the last thirty
+UTC calendar days, including today. Today is partial. These are not rolling
+24/168/720-hour windows. Recent failure samples are separately labeled as the
+last 24 hours. Tables and failure samples are bounded; raw logs and article
+content are not exposed.
+
+- Database status means the bounded report queries succeeded. It does not prove
+  worker health or external provider availability.
+- Worker observations record real loop/dispatch/publication checkpoints, tied to
+  the current backend instance. Old-instance or missing measurements are unknown.
+  Idle checkpoints expire after 60 seconds, running collector checkpoints after
+  90 seconds, and running summary checkpoints after 20 minutes. These are
+  diagnostic thresholds, not generation deadlines or automatic cancellation.
+  A stopped collector task/scheduler is reported unavailable. There is no
+  independent process monitor or promise of recovery from arbitrary deadlocks.
+- Source rows distinguish selected, inactive, disabled, unknown, cooldown,
+  degraded and overdue sources. A selected source more than 60 seconds past its scheduled
+  attempt is overdue. Existing backoff and publisher cooldowns remain enforced.
+- Pending and failed counts describe currently retained articles. Processing
+  counts require recent current-instance stage evidence. The oldest pending
+  request uses durable timestamps recorded with each new queue transition.
+  Legacy pending rows retain unknown request times. Recovery does not invent
+  their original request time; initial queue timing is counted once per request.
+- Timing cards show average measured queue wait, extraction, generation and
+  committed result-save duration (including unsuccessful outcomes), with sample counts. The generation chart uses
+  daily averages, leaving unmeasured days blank. AI attempt outcomes/spending use
+  existing accounting; automatic retry counters start with this instrumentation.
+  Current-month budgets include reservations and list-price estimates even for
+  free-tier calls. These are not provider invoices.
+- Refresh requests respect selection, retries and cooldowns. Source enable/disable
+  changes persist across initialization and never delete stored articles.
+  Failed-summary retries accept at most 20 explicit article IDs, coalesce pending
+  work, preserve completed summaries and respect existing generation budgets.
+  An action is accepted/scheduled, not guaranteed to have repaired the problem.
+  Action IDs and results are retained for seven days to deduplicate retries.
+  A confirmation step previews the affected source or article IDs before sending.
+
+New operational measurements use bounded best-effort writes: pool acquisition
+waits at most 100 ms, lock waits 100 ms, SQLite write work has a 500 ms progress
+limit, and PostgreSQL statements have a 500 ms timeout. A
+standalone PostgreSQL connection outside the pooled server uses libpq's minimum
+two-second connection timeout. The main article/AI transaction remains authoritative;
+measurement failures cannot roll it back or request regeneration. Missing samples
+and the last in-process telemetry write failure are exposed. An unresolved warning
+remains until each affected reporting path commits a subsequent measurement;
+unrelated successful writes and skipped observations cannot establish recovery.
+After recovery, the warning becomes an expandable history notice retaining the
+failure time. Refresh report is read-only: it neither acknowledges failures nor
+restores missing samples. Recovery status bypasses the five-second aggregate cache.
+This status history is process-local and starts afresh after a backend restart.
+Historical counts
+are recorded aggregates, not an inferred uptime percentage. Coverage before this
+instrumentation or during collection failure is unavailable. Existing diagnostics
+continue to work without starting this dashboard.
+
+### Anonymous activity and summary viewing time
+
+`NEWS_ACTIVITY_ENABLED=1` enables anonymous activity recording by default; set it
+to `0` to reject activity collection server-side. The reader footer explains the
+measurement and provides a browser-local opt-out. Opt-out clears queued events and
+requests deletion of that session's detailed data; already aggregated totals
+remain. Failed deletion is retried on the next reader visit while opted out;
+otherwise detail expires under normal retention.
+No activity is recorded merely by visiting `/admin`.
+
+| Measurement | Definition and limits |
+| --- | --- |
+| Session | Random server-issued browser cookie, shared across tabs; expires after 30 minutes without a meaningful action. Separate browsers/devices are separate sessions, not verified people. |
+| Recently active | A deliberate reader navigation, accepted summary request, completed-summary open or source open within five minutes. Polling, session establishment and duration uploads do not extend activity. |
+| Daily active sessions | Distinct active session IDs within each UTC day. Daily counts must not be added and labeled distinct monthly users. |
+| Summary requests | Accepted reader API requests, classified as newly queued, already pending or already completed. Operator recovery and automatic provider retries are separate. |
+| Summary opens | Successful entries into completed-summary views, attributed to immutable summary versions. Repeated deliberate visits count; duplicate delivery/rerenders do not. |
+| Source opens | Deliberate source-link activations from feed, summary or saved Profile links, including repeated opens. These do not imply reading, dissatisfaction, AI requests or summary-read state. |
+| Summary viewing time | Foreground, focused time after completed output is displayed, including its presentation animation. Hidden/unfocused pages, loading and generation waits are excluded. |
+
+Viewing time is sent in ten-second increments, with a final best-effort flush on
+leaving. Delayed ticks over 15 seconds are dropped to avoid counting sleep. The
+server caps increments and serializes elapsed-time accounting per session to
+avoid overlapping tabs multiplying time. A view crossing UTC midnight is counted
+as two daily measured segments; averages are per measured segment. Source-site
+reading time cannot be measured. An unattended foreground page can overestimate
+attention; a crash or failed delivery can lose time. This is **not reading
+completion**. Passive viewing does not keep a session active indefinitely.
+
+The transport is bounded to 20 events per batch, with a bounded in-memory retry
+backlog (entries expire after 60 seconds) and a 120-event/minute session limit.
+Action times are server receipt times, so small delivery delays remain possible. Background activity requests do not
+block the reader API or source links. The Web Locks API serializes initial
+session establishment across supporting browser tabs; without it, simultaneous
+first visits can briefly create separate sessions. Client reports are
+observations, not trustworthy evidence for billing or identity.
+
+Detailed operational/activity events and action records are eligible for deletion
+after seven days; aggregate totals after thirty UTC calendar days. A five-minute
+scheduler job performs bounded cleanup independently of dashboard visits, selecting
+at most 1,000 expired records per table per pass (session deletion also cascades to
+its remaining details). A backlog can take multiple passes; failed cleanup is
+reported through the telemetry warning and retried. Article purges
+remove current request snapshots but retain aggregate counts; summary versions
+identify expired articles without copying their text into activity tables.
+Existing summary-version and AI-accounting retention is unchanged. Anonymous
+aggregates contain no session identifiers. Activity records contain no names,
+emails, IP addresses, search queries, full URLs, or article text.
+
+This does not implement behavioral analytics, impressions, feedback, user
+profiles, personalized ranking or training-data collection. Account integration
+must replace anonymous identity deliberately; historical sessions must not be
+silently represented as verified account history.
+
+### Dashboard verification
+
+`backend/tests/test_dashboard.py` covers authorization, action deduplication,
+source backoff, reporting failures/staleness, queue/restart identity, session
+activity, overlapping views, opt-out and retention. The PostgreSQL variant creates
+and removes a uniquely named schema in the configured **test** database, exercises
+complete schema initialization and RLS enablement, and checks default PUBLIC
+grants. It does not inspect live Supabase roles or deployed permissions.
+
+Frontend regression tests cover route independence, action review, stale reports,
+hidden polling, foreground timing, sleep and opt-out. `frontend/e2e/dashboard.spec.js`
+uses the existing isolated fixture server and its public test-only password.
+It checks both dashboard views at 320/390/430/1280px, expanded chart tables and
+keyboard scrolling. Its activity flow stubs reader-bootstrap preferences within
+that browser, exercises real activity APIs and verifies the shared server's
+preferences remain unchanged for subsequent onboarding tests. Reader target-size
+coverage includes the activity-privacy disclosure.
+Activity viewing uses its own article fixture and checks that the reading-flow
+article's read/source-open timestamps stay unchanged. Keyboard focus-ring checks
+enter scroll regions with Tab rather than assuming programmatic focus implies
+keyboard input.
+Application suites/builds remain CI-only. Record actual tested SHA and job results;
+static checks do not establish performance, browser behavior or live availability.
+The existing four CI jobs automatically discover the dashboard backend tests
+(including their PostgreSQL variant), dashboard/activity frontend tests and
+dashboard Chrome flows, and build the frontend. No separate paid service or live
+credentials are needed. Backend API coverage includes an unresolved reporting
+failure, repeated read-only refreshes, an unrelated successful write and recovery
+after a committed write, while retaining the earlier failure time.
+
+As agreed on 2026-11-08, separate worker stop/restart, overhead measurement and live
+reporting-recovery checks are not prerequisites for closing the dashboard plan.
+They remain unverified limits, rather than successful checks. Closure requires
+the four CI jobs to pass on the relevant revision; live permissions and external
+service availability are outside this automated acceptance.

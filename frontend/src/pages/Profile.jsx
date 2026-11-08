@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import useSavedArticles from '../useSavedArticles.js'
+import { trackActivity } from '../activity.js'
 
 export default function Profile() {
   const { articles, error, toggle } = useSavedArticles()
@@ -21,7 +22,9 @@ export default function Profile() {
               <p className="eyebrow">{article.source}</p>
               <h2>{article.title}</h2>
               <div className="story-card-actions">
-                <a className="story-original-link" href={article.url} target="_blank" rel="noopener noreferrer">
+                <a className="story-original-link" href={article.url} target="_blank" rel="noopener noreferrer"
+                  onClick={() => trackActivity('source_open', { article_id: article.id })}
+                  onAuxClick={(event) => { if (event.button === 1) trackActivity('source_open', { article_id: article.id }) }}>
                   Read original <span aria-hidden="true">↗</span>
                 </a>
                 <button type="button" className="secondary-button" aria-label={`Remove saved article: ${article.title}`}

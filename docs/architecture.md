@@ -24,7 +24,8 @@ startup migrations or live feed/provider calls. Explain reuses source interest
 matching and database search/date semantics, including secondary discovery;
 it reports eligibility before ordering/limits, not an exact browser page.
 Health labels worker liveness, queue wait and source availability as unknown.
-No public diagnostics endpoint or schema change is introduced. See
+The logging-only addition introduced no public diagnostics endpoint or schema
+change; the later operator dashboard below adds private reporting storage. See
 [logging operations](../README.md#backend-logging-and-debugging) for configuration,
 retention, correlation limits and regression coverage.
 
@@ -195,7 +196,7 @@ The schema files are `backend/app/schema.sql` and
 `backend/app/schema_postgres.sql`; PostgreSQL uses the private `news` schema
 with RLS enabled. Connections return named rows and close on context exit.
 
-The nine tables are:
+The original nine storage tables are:
 
 | Table | Purpose |
 |---|---|
@@ -352,3 +353,73 @@ performed; automated failure tests cover unavailability without that disruption.
    Do not run those suites locally unless the user explicitly requests it again.
    Commands, coverage limits, and separate lifecycle shell checks are in
    [README](../README.md#verify). Live provider and PostgreSQL checks are separate from CI.
+
+
+## Local operator dashboard and activity
+
+The local `/admin` React route bypasses preference-gated reader initialization.
+`pages/Dashboard.jsx` presents service health and aggregate activity with visible-tab
+polling, stale/error states, accessible chart data tables, and reviewed recovery
+controls. `routes/operator.py` owns `/api/operator/*`; `operator_auth.py` provides
+loopback-restricted password/session/CSRF authorization independently of future
+reader accounts. The public `/api/refresh` and reader article contracts remain.
+
+`dashboard_reports.py` composes bounded read-only diagnostics, existing AI
+accounting, new worker/request observations and daily aggregates. Reports never
+return extracted content, RSS input, prompts, credentials or raw log dumps.
+`dashboard_store.py` owns best-effort metadata writes and transactional event
+rollups. The private article fields `summary_requested_at` and `summary_request_id` are
+written atomically with each new pending transition. Stage snapshots supplement
+durable article state; they are not a replacement queue. Instance/operation identities distinguish restarted workers,
+request cycles and processing attempts. Success measurements follow publication
+commit acknowledgement. Missing/failed telemetry remains explicit. Process-local
+reporting health tracks recovery per reporting path only after commit; skipped
+observations and writes started before a newer failure cannot clear it. Reports
+overlay this live status outside the aggregate cache. Recovered failures remain
+visible as historical measurement gaps until the backend restarts.
+
+Eight additional private tables are maintained in both schema files:
+
+| Table | Ownership |
+| --- | --- |
+| `dashboard_workers` | Latest actual worker checkpoint and backend-instance identity |
+| `dashboard_requests` | Current article request/stage metadata; cascades on article removal |
+| `dashboard_events` | Deduplicated operational measurements; seven-day details |
+| `dashboard_totals` | Atomic daily aggregates without session identifiers; thirty-day history |
+| `dashboard_actions` | Idempotent operator actions and their transaction results |
+| `activity_sessions` | Random anonymous browser-session identity and action/time boundaries |
+| `activity_views` | Session-owned summary-version viewing segments |
+| `activity_events` | Event and daily-count deduplication; cascades on session removal |
+
+PostgreSQL tables remain in the private `news` schema with RLS enabled; browser
+clients access FastAPI rather than database tables. No account ownership policy
+or hosted authentication is introduced. Idempotent startup creates these tables
+without rewriting existing articles, summaries, preferences or AI accounting.
+
+`activity.py` accepts a strictly bounded event vocabulary under `/api/activity`.
+`activity.js`, `ActivityNotice`, Detail and source-link hooks record browser
+activity separately from shared `read_at`/`original_opened_at`. Summary requests
+are counted at the existing accepted server mutation, with an optional anonymous
+session/event header. The reader response body is unchanged. Viewing time is
+foreground exposure, not verified attention; timestamp caps, server-side session
+serialization and event deduplication prevent common duplicate/sleep inflation.
+Operator activity, polling and time uploads do not inflate recently-active counts.
+
+The scheduler owns independent five-minute reporting retention. Source refresh
+shares the existing database-only schedule helper; source toggles retain catalog
+operator choices; failed-summary retries queue only failed rows in the same
+transaction as their action result. No destructive repair, service restart,
+automatic remediation, personalized ranking or account analytics is implemented.
+
+[README dashboard operations](../README.md#local-operator-dashboard) owns setup,
+metric definitions, retention, thresholds and limitations. New regression entry
+points are `backend/tests/test_dashboard.py`, `frontend/src/activity.test.js`,
+`frontend/src/pages/Dashboard.test.jsx`, and `frontend/e2e/dashboard.spec.js`.
+Dashboard tables scroll within keyboard-focusable regions on narrow screens;
+the reader privacy disclosure retains a minimum 44px target. The activity E2E
+flow stubs only browser preference reads, leaving shared fixture onboarding state
+unchanged while exercising real activity persistence.
+PostgreSQL dashboard tests use a complete disposable test schema; existing other
+PostgreSQL fixtures retain their documented narrower coverage. AGENTS records
+dashboard acceptance on `9d709c7` and the corresponding push/PR CI run evidence;
+these fixture checks do not establish live availability or deployed permissions.

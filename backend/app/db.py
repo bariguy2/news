@@ -136,15 +136,19 @@ def write_transaction(operation):
             sleep(0.05 * 2 ** attempt)
 
 
-def get_conn() -> DatabaseConnection:
+def get_conn(*, acquisition_timeout=None) -> DatabaseConnection:
     """Open the selected database with rows addressable by column name."""
     if DATABASE_URL:
         if _pool is not None:
-            lease = _pool.connection()
+            lease = _pool.connection(timeout=acquisition_timeout)
             with timed('database_acquire', quiet=True):
                 return PostgresConnection(lease.__enter__(), lease=lease)
         with timed('database_acquire', quiet=True):
-            connection = psycopg.connect(**_connection_options())
+            options = _connection_options()
+            if acquisition_timeout is not None:
+                # libpq rounds connection timeouts below two seconds upward.
+                options['connect_timeout'] = 2
+            connection = psycopg.connect(**options)
         try:
             # The private schema is not exposed by Supabase's Data API.
             connection.execute("SET search_path TO news, public")
@@ -155,7 +159,8 @@ def get_conn() -> DatabaseConnection:
 
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with timed('database_acquire', quiet=True):
-        conn = sqlite3.connect(DB_PATH, factory=ClosingConnection)
+        conn = sqlite3.connect(DB_PATH, factory=ClosingConnection,
+                               timeout=5 if acquisition_timeout is None else acquisition_timeout)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -178,6 +183,9 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE articles ADD COLUMN original_opened_at TEXT")
             if "summary_version_id" not in columns:
                 conn.execute("ALTER TABLE articles ADD COLUMN summary_version_id TEXT")
+            for name in ('summary_requested_at', 'summary_request_id'):
+                if name not in columns:
+                    conn.execute(f'ALTER TABLE articles ADD COLUMN {name} TEXT')
             preference_columns = {row["name"] for row in conn.execute("PRAGMA table_info(preferences)")}
             if "focused_interests" not in preference_columns:
                 conn.execute("ALTER TABLE preferences ADD COLUMN focused_interests TEXT NOT NULL DEFAULT '{}'")

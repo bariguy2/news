@@ -188,6 +188,38 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Local operator dashboard and activity accepted (2026-11-08)
+
+Delivered local `/admin` access with operator password/session/CSRF protection,
+bounded health/timing/AI reports, source controls, failed-summary retries and
+anonymous aggregate activity/foreground viewing time. README owns definitions,
+privacy, setup and limits; architecture owns the eight private reporting tables
+and API/worker boundaries. Accounts, remote monitoring, behavioral analytics and
+personalized ranking remain future scope.
+
+Reporting failures distinguish unresolved writes from recovery after a later
+committed write in the affected path, retaining historical gaps. Startup pool
+contention can still drop optional measurements; this is not backfilled. Browser
+corrections contain wide tables in keyboard-scrollable regions, preserve 44px
+privacy controls, and isolate activity fixtures from onboarding preferences and
+first-read article state. Keyboard focus checks now use actual Tab navigation.
+
+Verified implementation: `9d709c7f5bb72dcd50c0245de6d2d7e9f1387392`.
+Inspected [push run 42475941691](https://github.com/bariguy2/news/actions/runs/42475941691)
+and [PR #17 run 42475945412](https://github.com/bariguy2/news/actions/runs/42475945412):
+Backend tests (SQLite/disposable PostgreSQL), Frontend tests, Production build and
+Chrome E2E all succeeded in both runs (eight successful checks). The push checks
+that exact commit; the PR run checks its proposed merge with main. Earlier Chrome
+failures at `803e15d` and `e94e5a1` are superseded by this passing evidence.
+
+The user removed separate worker stop/restart, representative overhead and live
+reporting-recovery checks from acceptance on 2026-11-08. They were not completed;
+CI does not establish live provider/database availability or deployed permissions.
+The scoped dashboard plan was removed after automated acceptance, with lasting
+contracts retained in README/architecture and roadmap references updated. No
+application suites/builds ran locally; no local services were started/stopped,
+private configuration changed or live data modified by this CI repair task.
+
 ### Backend logging and read-only diagnostics (2026-11-06)
 
 Implemented rotating metadata-only JSON logs, configurable verbosity, request

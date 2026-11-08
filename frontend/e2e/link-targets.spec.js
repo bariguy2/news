@@ -50,8 +50,9 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
     const targets = page.locator('a:visible, button:visible, summary:visible')
     for (const target of await targets.all()) {
       const box = await target.boundingBox()
-      expect(box.width).toBeGreaterThanOrEqual(44)
-      expect(box.height).toBeGreaterThanOrEqual(44)
+      const label = await target.getAttribute('aria-label') || await target.innerText()
+      expect(box.width, `${label} width at ${width}px`).toBeGreaterThanOrEqual(44)
+      expect(box.height, `${label} height at ${width}px`).toBeGreaterThanOrEqual(44)
     }
     for (const actions of await page.locator('.story-card-actions').filter({ has: page.getByRole('link') }).all()) {
       const link = await actions.getByRole('link').boundingBox()

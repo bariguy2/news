@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { getPreferences } from './api.js'
 import Detail from './pages/Detail.jsx'
 import Feed from './pages/Feed.jsx'
 import Onboarding from './pages/Onboarding.jsx'
 import Profile from './pages/Profile.jsx'
 import NewsLoading from './components/NewsLoading.jsx'
+import Dashboard from './pages/Dashboard.jsx'
+import ActivityNotice from './components/ActivityNotice.jsx'
 
 
 function App() {
+  const location = useLocation()
+  if (location.pathname === '/admin') return <Dashboard />
+  return <><ReaderApp /><ActivityNotice /></>
+}
+
+function ReaderApp() {
   const [preferences, setPreferences] = useState(null)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)

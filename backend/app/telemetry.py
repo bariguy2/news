@@ -22,6 +22,10 @@ _fields = frozenset('request_id operation_id article_id feed_id run_id attempt_i
 _symbol = re.compile(r'^[a-zA-Z0-9_.:/{}+-]{1,120}$')
 
 
+def operation_id():
+    return _context.get().get('operation_id')
+
+
 @contextmanager
 def log_context(**fields):
     token = _context.set({**_context.get(), **fields})
@@ -56,6 +60,9 @@ def timed(stage, *, quiet=False, **fields):
         level = logging.WARNING if quiet and elapsed >= 1000 else logging.DEBUG if quiet else logging.INFO
         event('stage_finished', level=level, stage=stage, outcome='ok',
               elapsed_ms=elapsed, **fields)
+        if operation_id() and stage in ('extraction', 'generation', 'summary_commit'):
+            from app.dashboard_store import timing
+            timing(operation_id(), stage, elapsed)
 
 
 class SafeFormatter(logging.Formatter):

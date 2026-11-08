@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS articles (
     summary_facts TEXT,
     summary_impact TEXT,
     summary_status TEXT NOT NULL DEFAULT 'pending',  -- unrequested|pending|done|failed
+    summary_requested_at TEXT,
+    summary_request_id TEXT,
     original_opened_at TEXT,
     read_at TEXT
 );
@@ -124,3 +126,47 @@ CREATE TABLE IF NOT EXISTS article_discoveries (
     PRIMARY KEY (article_id, feed_id, observed_url)
 );
 CREATE INDEX IF NOT EXISTS idx_discovery_category ON article_discoveries(category, article_id);
+
+-- Local operator reports. No content, credentials, or verified user identities.
+CREATE TABLE IF NOT EXISTS dashboard_workers (
+    name TEXT PRIMARY KEY, instance TEXT NOT NULL, state TEXT NOT NULL, observed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dashboard_requests (
+    article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
+    cycle_id TEXT NOT NULL, requested_at TEXT, operation_id TEXT, instance TEXT NOT NULL,
+    stage TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dashboard_events (
+    id TEXT PRIMARY KEY, observed_at TEXT NOT NULL, metric TEXT NOT NULL,
+    subject TEXT NOT NULL DEFAULT '', value BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_dashboard_events_time ON dashboard_events(observed_at);
+CREATE TABLE IF NOT EXISTS dashboard_totals (
+    day TEXT NOT NULL, metric TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
+    samples BIGINT NOT NULL DEFAULT 0, total BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY(day, metric, subject)
+);
+CREATE TABLE IF NOT EXISTS dashboard_actions (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, target TEXT NOT NULL,
+    outcome TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dashboard_actions_time ON dashboard_actions(created_at);
+CREATE TABLE IF NOT EXISTS activity_sessions (
+    id TEXT PRIMARY KEY, started_at TEXT NOT NULL, last_action_at TEXT NOT NULL,
+    last_duration_at TEXT NOT NULL, has_activity INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_activity_sessions_time ON activity_sessions(last_action_at);
+CREATE TABLE IF NOT EXISTS activity_views (
+    id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES activity_sessions(id) ON DELETE CASCADE,
+    version_id TEXT NOT NULL, created_at TEXT NOT NULL, duration_ms BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_activity_views_session ON activity_views(session_id);
+CREATE INDEX IF NOT EXISTS idx_activity_views_time ON activity_views(created_at);
+CREATE TABLE IF NOT EXISTS activity_events (
+    id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES activity_sessions(id) ON DELETE CASCADE,
+    observed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activity_events_session ON activity_events(session_id, observed_at);
+CREATE INDEX IF NOT EXISTS idx_activity_events_time ON activity_events(observed_at);
+CREATE INDEX IF NOT EXISTS idx_articles_summary_status ON articles(summary_status);
+CREATE INDEX IF NOT EXISTS idx_ai_attempts_created ON ai_attempts(created_at);
