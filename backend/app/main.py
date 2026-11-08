@@ -14,15 +14,19 @@ from app.routes.admin import router as admin_router
 from app.routes.articles import router as articles_router
 from app.routes.preferences import router as preferences_router
 from app.scheduler import create_scheduler, stop_summary_dispatch
+from app.telemetry import RequestLoggingMiddleware, event, timed
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize durable state and own the background scheduler lifecycle."""
     invalidate_feed()
-    await asyncio.to_thread(open_pool)
+    event('backend_starting', mode=COLLECTION_MODE)
+    with timed('database_open'):
+        await asyncio.to_thread(open_pool)
     try:
-        init_db()
+        with timed('database_initialize'):
+            init_db()
         scheduler = create_scheduler()
         scheduler.start()
         app.state.scheduler = scheduler
@@ -31,8 +35,10 @@ async def lifespan(app: FastAPI):
         try:
             if collector:
                 await collector.start()
+            event('backend_ready', mode=COLLECTION_MODE)
             yield
         finally:
+            event('backend_stopping')
             stop_summary_dispatch()
             try:
                 if collector:
@@ -42,9 +48,11 @@ async def lifespan(app: FastAPI):
                 await asyncio.to_thread(scheduler.shutdown)
     finally:
         await asyncio.to_thread(close_pool)
+        event('backend_stopped')
 
 
 app = FastAPI(title="News Aggregator API", lifespan=lifespan)
+app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN],

@@ -15,6 +15,7 @@ from app.ingest.http import origin
 from app.ingest.identity import canonical_url
 from app.feed_cache import invalidate_feed
 from app.ingest.schedule import get_schedule, invalidate_schedule, parse_categories, read_schedule
+from app.telemetry import event, timed
 
 logger = logging.getLogger(__name__)
 ENTRY_BATCH_SIZE = 150  # Six binds per discovery row stay below SQLite's 999-bind limit.
@@ -208,11 +209,16 @@ def publish(feed, result, *, now=None, jitter=None):
             (run_id, feed['id'], result.started_at.isoformat(), now.isoformat(), result.outcome,
              result.status, result.bytes_received, result.parsed_count, counts['inserted'],
              counts['duplicate'], counts['rejected'], counts['changed']))
-        return ids
-    ids = db.write_transaction(transaction)
+        return ids, counts, max(0, int((next_at - now).total_seconds()))
+    with timed('feed_commit', feed_id=feed['id'], run_id=run_id):
+        published = db.write_transaction(transaction)
     invalidate_schedule()
-    if ids is None:
+    if published is None:
+        event('feed_publication_skipped', feed_id=feed['id'], run_id=run_id)
         return []
+    ids, counts, retry_seconds = published
+    event('feed_published', feed_id=feed['id'], run_id=run_id,
+          outcome=result.outcome, status=result.status, retry_seconds=retry_seconds, **counts)
     if result.entries:
         invalidate_feed()
     committed_at = datetime.now(UTC).isoformat()

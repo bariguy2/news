@@ -10,6 +10,24 @@ Paths in code spans below are relative to the repository root.
 
 ## Architecture and stack
 
+Backend diagnostics use `app/telemetry.py` and Uvicorn's `app/logging.json`:
+bounded JSON event files, generated request IDs, per-summary operation IDs,
+AI attempt/feed run identities, stage/query timing, and safe error locations.
+Summary and feed success events follow commit acknowledgement. Context is copied
+explicitly into executor workers. Ordinary polling/query events require DEBUG;
+slow operations and failures remain visible at normal levels. Logs are best-effort
+diagnostics and do not replace durable pending work or AI accounting.
+
+`python -m app.diagnostics health` and `explain ARTICLE_ID` are operator-only,
+bounded read-only reports against existing SQLite/PostgreSQL storage, without
+startup migrations or live feed/provider calls. Explain reuses source interest
+matching and database search/date semantics, including secondary discovery;
+it reports eligibility before ordering/limits, not an exact browser page.
+Health labels worker liveness, queue wait and source availability as unknown.
+No public diagnostics endpoint or schema change is introduced. See
+[logging operations](../README.md#backend-logging-and-debugging) for configuration,
+retention, correlation limits and regression coverage.
+
 The system uses:
 
 - Backend: Python 3.12 managed with `uv`, FastAPI, and Uvicorn.

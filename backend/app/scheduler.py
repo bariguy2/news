@@ -1,12 +1,14 @@
 """Restart-safe pipeline orchestration and APScheduler configuration."""
 
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import json
 import logging
 import sqlite3
 from threading import Event, Lock
+from uuid import uuid4
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
@@ -25,6 +27,7 @@ from app.summarize.versions import save_version
 from app.summarize.style import SummaryStyle
 from app.summary_progress import start_batch, update_article, finish_article, interrupt_batch
 from app.feed_cache import invalidate_feed
+from app.telemetry import event, log_context, timed
 
 
 logger = logging.getLogger(__name__)
@@ -99,15 +102,20 @@ def _process_article(article: dict[str, object], style: SummaryStyle) -> Article
     summary = None
 
     try:
+        event('summary_started')
         update_article(article_id, 'extracting', 2)
-        extracted_text, extraction_ok = extract_full_text(str(article["url"]))
+        with timed('extraction'):
+            extracted_text, extraction_ok = extract_full_text(str(article["url"]))
+        event('extraction_result', outcome='full_text' if extraction_ok else 'rss_fallback')
         summary_input = (
             extracted_text
             if extraction_ok and extracted_text
             else str(article["raw_excerpt"] or "")
         )
-        summary = summarize_text(summary_input, style=style, on_progress=lambda stage, percent:
-                                 update_article(article_id, stage, percent))
+        with timed('generation'):
+            summary = summarize_text(summary_input, style=style, on_progress=lambda stage, percent:
+                                     update_article(article_id, stage, percent))
+        event('summary_generated', outcome='validated' if summary else 'failed')
     except Exception:
         logger.exception("Unexpected pipeline failure for article %s", article_id)
 
@@ -166,7 +174,15 @@ def _submit_article(
     article: dict[str, object] | sqlite3.Row,
     style: SummaryStyle,
 ) -> Future[ArticleResult]:
-    return executor.submit(_process_article, dict(article), style)
+    operation_id = uuid4().hex
+    # Explicitly copy into the executor; ContextVars alone do not cross threads.
+    # Article identity connects separate requests and restart attempts; operation
+    # identity is new for each processing attempt.
+    with log_context(article_id=article['id'], operation_id=operation_id, request_id=None):
+        context = copy_context()
+    future = executor.submit(context.run, _process_article, dict(article), style)
+    future.news_operation_id = operation_id
+    return future
 
 
 def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
@@ -243,6 +259,8 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
         conn.commit()
 
     start_batch([article['id'] for article in pending_articles])
+    if pending_articles:
+        event('pending_work_dispatched', pending=len(pending_articles))
     article_iterator = iter(pending_articles)
     with ThreadPoolExecutor(max_workers=PIPELINE_CONCURRENCY) as executor:
         futures: dict[Future[ArticleResult], int] = {}
@@ -263,7 +281,10 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
                 )
                 result = ArticleResult(article_id, None, False, None)
 
-            success = write_transaction(lambda writer: _save_article_result(writer, result))
+            with log_context(article_id=article_id, operation_id=future.news_operation_id, request_id=None):
+                with timed('summary_commit'):
+                    success = write_transaction(lambda writer: _save_article_result(writer, result))
+                event('summary_finished', outcome='saved' if success else 'failed')
             invalidate_feed()
             if success:
                 summarized_count += 1
@@ -344,6 +365,7 @@ def run_pipeline(*, fetch_feeds: bool = True) -> None:
 def stop_summary_dispatch() -> None:
     """Finish in-flight work, leaving undispatched requests durable for restart."""
     _summary_shutdown.set()
+    event('summary_dispatch_stopped')
 
 
 def create_scheduler() -> BackgroundScheduler:

@@ -161,6 +161,10 @@ ollama_pid="$(sed -n '1p' "$OLLAMA_PID_FILE")"
 assert_running "$first_backend_pid"
 assert_running "$first_frontend_pid"
 assert_running "$ollama_pid"
+/usr/bin/grep -q -- '--log-config' "$TEST_ROOT/backend-args" || fail "structured logging was not configured"
+/usr/bin/grep -q -- '--no-access-log' "$TEST_ROOT/backend-args" || fail "raw URL access logs were not disabled"
+printf 'previous backend history\n' >"$TEST_ROOT/logs/backend.log"
+printf 'previous bootstrap history\n' >"$TEST_ROOT/logs/backend-startup.log"
 if /usr/bin/grep -q -- '--env-file' "$TEST_ROOT/backend-args"; then
     fail "missing environment file was passed to Uvicorn"
 fi
@@ -170,6 +174,8 @@ printf '%s\n' 'DATABASE_URL=postgresql://example.invalid/news' \
     'DO_NOT_EXECUTE=$(touch "$FAKE_REPO_ROOT/env-was-sourced")' >"$TEST_ROOT/backend/.env"
 
 second_output="$($TEST_ROOT/scripts/start.sh)"
+/usr/bin/grep -q 'previous backend history' "$TEST_ROOT/logs/backend.log" || fail "backend history was overwritten"
+/usr/bin/grep -q 'previous bootstrap history' "$TEST_ROOT/logs/backend-startup.log" || fail "bootstrap history was overwritten"
 [[ "$second_output" == *"Ollama is already running; leaving it untouched."* ]] || fail "bounce did not preserve Ollama"
 second_backend_pid="$(sed -n '1p' "$TEST_ROOT/.run/backend.pid")"
 second_frontend_pid="$(sed -n '1p' "$TEST_ROOT/.run/frontend.pid")"

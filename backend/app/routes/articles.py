@@ -21,6 +21,7 @@ from app.scheduler import run_requested_summaries
 from app.summary_progress import get_article_progress
 from app.ranking import rank_articles
 from app.feed_cache import cached_candidates, invalidate_feed
+from app.telemetry import event
 
 
 router = APIRouter(prefix="/api", tags=["articles"])
@@ -263,6 +264,8 @@ def request_summary(article_id: int, background_tasks: BackgroundTasks, regenera
     if queued is not None:
         invalidate_feed()
         background_tasks.add_task(run_requested_summaries)
+    event('summary_requested', article_id=article_id,
+          outcome='queued' if queued is not None else row['summary_status'])
     return {"summary_status": row["summary_status"]}
 
 

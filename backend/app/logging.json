@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "handlers": {"safe": {"()": "app.telemetry.make_handler"}},
+  "root": {"handlers": ["safe"], "level": "WARNING"},
+  "loggers": {
+    "app": {"handlers": [], "level": "DEBUG", "propagate": true},
+    "uvicorn": {"handlers": [], "level": "INFO", "propagate": true},
+    "uvicorn.error": {"handlers": [], "level": "INFO", "propagate": true},
+    "uvicorn.access": {"handlers": [], "level": "CRITICAL", "propagate": false}
+  }
+}
