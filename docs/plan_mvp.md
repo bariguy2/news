@@ -296,11 +296,14 @@ complete. Notifications are a later phase, not a prerequisite for this release.
 
 ## Open implementation decisions and follow-up work
 
-The [admin dashboard and product analytics plan](plan_admin_dashboard_analytics.md)
-is deferred until after the debugging changes are pushed. It covers operator
-visibility first, then account-dependent activity tracking and product analytics.
-It is planning scope only and must be removed after its agreed work and acceptance
-checks are complete, following the repository plan lifecycle.
+The [local admin dashboard and activity plan](plan_admin_dashboard_analytics.md)
+now covers private local service-health reporting, bounded recovery controls and
+anonymous aggregate activity, including foreground summary-viewing time.
+Implementation is in the working tree; acceptance remains pending. Accounts,
+behavioral analytics and personalized ranking are separate future tasks. Keep the
+plan until its agreed scope and acceptance checks pass under the repository plan
+lifecycle. [Dashboard operations](../README.md#local-operator-dashboard) defines
+its measurements, privacy controls and limits.
 
 - Source catalog/acquisition methods, publisher coverage targets, and operating
   budget. Free sources are preferred; hosting and AI costs are separate decisions.

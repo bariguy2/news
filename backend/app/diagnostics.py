@@ -80,7 +80,7 @@ def health(conn):
                     maximum=max(durations, default=None)),
                 limits=dict(window_hours=24, recent_failures=20, timing_runs=200),
                 worker_liveness='unknown: this report reads stored state only',
-                queue_wait='unknown: request timestamps are not stored',
+                queue_wait='unknown in this report: measured queue timing is in the operator dashboard',
                 source_to_feed_latency='unknown: source availability is not measured')
 
 

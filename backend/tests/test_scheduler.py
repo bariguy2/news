@@ -36,6 +36,7 @@ class PipelineTests(unittest.TestCase):
             with db.get_conn() as conn:
                 self.assertEqual('pending', conn.execute('SELECT summary_status FROM articles WHERE id = ?',
                                                         (article_id,)).fetchone()['summary_status'])
+                self.assertEqual(0, conn.execute("SELECT COUNT(*) FROM dashboard_events WHERE metric='summary_saved'").fetchone()[0])
             published = []
             original_event = scheduler_module.event
             def observe(name, **fields):
@@ -53,6 +54,17 @@ class PipelineTests(unittest.TestCase):
         self.assertNotEqual(first, last.news_fields['operation_id'])
         self.assertEqual(article_id, last.news_fields['article_id'])
         self.assertEqual('saved', last.news_fields['outcome'])
+        with db.get_conn() as conn:
+            self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM dashboard_events WHERE metric='summary_saved'").fetchone()[0])
+
+    def test_optional_dashboard_failure_does_not_prevent_publication(self):
+        article_id = self.insert_article('https://example.com/telemetry-failure')
+        with patch.object(scheduler_module, 'extract_full_text', return_value=('Text', True)), \
+             patch.object(scheduler_module, 'summarize_text', return_value=summary('Facts', 'Impact')), \
+             patch.object(scheduler_module.dashboard, 'connection', side_effect=RuntimeError('reporting unavailable')):
+            scheduler_module.run_requested_summaries()
+        with db.get_conn() as conn:
+            self.assertEqual('done', conn.execute('SELECT summary_status FROM articles WHERE id=?', (article_id,)).fetchone()[0])
 
     def setUp(self) -> None:
         self.enterContext(patch.object(scheduler_module, "COLLECTION_MODE", "legacy"))
@@ -657,8 +669,11 @@ class SchedulerConfigurationTests(unittest.TestCase):
         result = create_scheduler()
 
         self.assertIs(scheduler, result)
-        scheduler.add_job.assert_called_once()
-        args, kwargs = scheduler.add_job.call_args
+        calls = scheduler.add_job.call_args_list
+        self.assertEqual(2, len(calls))
+        args, kwargs = next(call for call in calls if call.kwargs['id'] == PIPELINE_JOB_ID)
+        cleanup = next(call for call in calls if call.kwargs['id'] == 'dashboard-retention')
+        self.assertEqual(5, cleanup.kwargs['minutes'])
         self.assertIs(run_pipeline, args[0])
         self.assertEqual("interval", args[1])
         self.assertEqual(REFRESH_INTERVAL_MINUTES, kwargs["minutes"])

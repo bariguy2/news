@@ -49,7 +49,19 @@ jobs:
       - name: Install locked backend dependencies
         run: uv sync --locked --python 3.12
       - name: Run backend tests
-        run: uv run --locked python -m unittest discover -s tests -v
+        # Discovery includes dashboard contracts for SQLite and the PostgreSQL
+        # service above, plus process-local reporting recovery regressions.
+        run: |
+          set -o pipefail
+          uv run --locked python -m unittest discover -s tests -v 2>&1 | tee backend-test-output.txt
+      - name: Save backend test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-output
+          path: backend/backend-test-output.txt
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Check Python compilation
         run: uv run --locked python -m compileall -q app tests
 
@@ -74,7 +86,18 @@ jobs:
       - name: Install locked frontend dependencies
         run: npm ci
       - name: Run frontend tests
-        run: npm test
+        # Vitest includes Dashboard.test.jsx and activity.test.js automatically.
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee frontend-test-output.txt
+      - name: Save frontend test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-output
+          path: frontend/frontend-test-output.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
   production-build:
     name: Production build

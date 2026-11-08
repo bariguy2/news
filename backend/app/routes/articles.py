@@ -3,8 +3,9 @@
 from typing import Literal
 from datetime import date, datetime, timezone
 import json
+from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.db import get_conn, PostgresConnection
@@ -241,7 +242,7 @@ def mark_original_opened(article_id: int) -> dict[str, str]:
 
 
 @router.post("/articles/{article_id}/summarize", response_model=SummaryRequest)
-def request_summary(article_id: int, background_tasks: BackgroundTasks, regenerate: bool = False) -> dict[str, str]:
+def request_summary(article_id: int, background_tasks: BackgroundTasks, regenerate: bool = False, request: Request = None) -> dict[str, str]:
     """Queue once. Regeneration is an operator-only CLI action."""
     if regenerate:
         raise HTTPException(status_code=403, detail="Regeneration is restricted to the operator command")
@@ -250,11 +251,11 @@ def request_summary(article_id: int, background_tasks: BackgroundTasks, regenera
     with get_conn() as conn:
         queued = conn.execute(
             f"""
-            UPDATE articles SET summary_status = 'pending'
+            UPDATE articles SET summary_status = 'pending', summary_requested_at = ?, summary_request_id = ?
             WHERE id = ? AND summary_status IN ({placeholders})
             RETURNING id
             """,
-            (article_id, *eligible),
+            (datetime.now(timezone.utc).isoformat(), uuid4().hex, article_id, *eligible),
         ).fetchone()
         row = conn.execute(
             "SELECT summary_status FROM articles WHERE id = ?", (article_id,)
@@ -262,10 +263,14 @@ def request_summary(article_id: int, background_tasks: BackgroundTasks, regenera
     if row is None:
         raise HTTPException(status_code=404, detail="Article not found")
     if queued is not None:
+        from app.dashboard_store import requested
+        requested(article_id)
         invalidate_feed()
         background_tasks.add_task(run_requested_summaries)
     event('summary_requested', article_id=article_id,
           outcome='queued' if queued is not None else row['summary_status'])
+    from app.activity import record_request
+    record_request(request, article_id, 'queued' if queued is not None else row['summary_status'])
     return {"summary_status": row["summary_status"]}
 
 

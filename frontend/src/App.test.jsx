@@ -3,6 +3,10 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.jsx'
 
+// Activity transport has its own integration tests; reader-flow fetch fixtures
+// intentionally cover only the reader API contracts.
+vi.mock('./activity.js', async (original) => ({ ...await original(), trackActivity: vi.fn() }))
+
 
 function response(data, status = 200) {
   return {

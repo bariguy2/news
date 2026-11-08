@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { activityId, startViewing } from '../activity.js'
 import { getArticle, markArticleRead } from '../api.js'
 import { formatRelativeTime } from '../time.js'
 import SummaryContent from '../components/SummaryContent.jsx'
@@ -28,6 +29,8 @@ function SummarySections({ facts, impact }) {
 function Detail() {
   const savedArticles = useSavedArticles()
   const { id } = useParams()
+  const location = useLocation()
+  const view = useRef({})
   const [article, setArticle] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -41,6 +44,13 @@ function Detail() {
   }, [])
   const currentId = useRef(id)
   currentId.current = id
+  useEffect(() => {
+    if (loading || error || !article?.summary_version_id || String(article.id) !== id) return
+    const key = `${location.key}:${id}:${article.summary_version_id}`
+    if (view.current.key !== key) view.current = { key, id: activityId() }
+    if (!view.current.id) return
+    return startViewing({ articleId: article.id, versionId: article.summary_version_id, viewId: view.current.id })
+  }, [loading, error, id, article?.id, article?.summary_version_id, location.key])
   useLayoutEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }) }, [id])
   async function retryRead() {
     setSavingRead(true)

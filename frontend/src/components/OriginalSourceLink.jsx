@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { markOriginalOpened } from '../api.js'
+import { trackActivity } from '../activity.js'
 
 // Keep the real external link usable even when saving its open status fails.
 export default function OriginalSourceLink({ article, onSaved, children, ...linkProps }) {
@@ -33,10 +34,15 @@ export default function OriginalSourceLink({ article, onSaved, children, ...link
     }
   }
 
+  function openSource() {
+    trackActivity('source_open', { article_id: article.id })
+    saveOpen()
+  }
+
   return <>
     <a {...linkProps} href={article.url} target="_blank" rel="noopener noreferrer"
-      onClick={(event) => { if (event.button === 0) saveOpen() }}
-      onAuxClick={(event) => { if (event.button === 1) saveOpen() }}>
+      onClick={(event) => { if (event.button === 0) openSource() }}
+      onAuxClick={(event) => { if (event.button === 1) openSource() }}>
       {children}
     </a>
     {error && <div className="source-save-error" role="alert">

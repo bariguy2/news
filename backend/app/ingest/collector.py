@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 
 def queue_automatic(ids):
+    from datetime import UTC, datetime
+    from uuid import uuid4
     if not ids or not AUTO_SUMMARY_LIMIT:
         return
     # Bound SQL bind counts even for large sweeps; only newest candidates survive.
@@ -34,7 +36,8 @@ def queue_automatic(ids):
                 ORDER BY stamp DESC, id DESC LIMIT ?''', [*batch, AUTO_SUMMARY_LIMIT]).fetchall())
         candidates.sort(key=lambda a: (a['stamp'], a['id']), reverse=True)
         for article in candidates[:AUTO_SUMMARY_LIMIT]:
-            conn.execute("UPDATE articles SET summary_status = 'pending' WHERE id = ? AND summary_status = 'unrequested'", (article['id'],))
+            conn.execute("""UPDATE articles SET summary_status = 'pending', summary_requested_at=?, summary_request_id=?
+                WHERE id = ? AND summary_status = 'unrequested'""", (datetime.now(UTC).isoformat(), uuid4().hex, article['id']))
     db.write_transaction(transaction)
     invalidate_feed()
 
@@ -139,12 +142,16 @@ class Collector:
             self.inflight.clear()
 
     async def run(self):
+        from app.dashboard_store import pulse
         while True:
             try:
+                await self.blocking(pulse, 'collector', 'running')
                 await self.sweep()
+                await self.blocking(pulse, 'collector', 'idle')
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                await self.blocking(pulse, 'collector', 'error')
                 logger.error('Collector cycle failed (%s)', type(exc).__name__)
                 event('collector_cycle_failed', level=logging.ERROR, error_type=type(exc).__name__)
             await asyncio.sleep(self.tick)

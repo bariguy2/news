@@ -2,6 +2,8 @@
 
 import argparse
 import json
+from datetime import UTC, datetime
+from uuid import uuid4
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,9 +14,9 @@ def queue_regeneration(article_id):
     from app.summarize.versions import preserve_legacy
     with get_conn() as conn:
         preserve_legacy(conn)
-        row = conn.execute("""UPDATE articles SET summary_status = 'pending'
+        row = conn.execute("""UPDATE articles SET summary_status = 'pending', summary_requested_at=?, summary_request_id=?
             WHERE id = ? AND summary_status IN ('done', 'failed', 'unrequested') RETURNING id""",
-            (article_id,)).fetchone()
+            (datetime.now(UTC).isoformat(), uuid4().hex, article_id)).fetchone()
         if row:
             return 'queued'
         existing = conn.execute('SELECT id FROM articles WHERE id = ?', (article_id,)).fetchone()

@@ -63,6 +63,10 @@ def call_model(prompt, config, *, scope='summary', prompt_version=PROMPT_VERSION
             result.attempt_ids.append(attempt_id)
             attempt_start = monotonic()
             event('ai_attempt_started', attempt_id=attempt_id, attempt=attempt + 1, provider=config.provider)
+            if attempt:
+                from app.dashboard_store import best_effort, record
+                best_effort(lambda conn: record(conn, attempt_id + ':retry', 'ai_retry', subject=scope),
+                            component='ai_retries')
             if on_progress:
                 on_progress(stage, 10)
             try:

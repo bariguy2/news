@@ -1,3 +1,5 @@
+import { activityHeaders } from './activity.js'
+
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
 
 
@@ -60,7 +62,9 @@ export function getArticle(articleId) {
 
 
 export function requestSummary(articleId) {
-  return apiFetch(`/api/articles/${articleId}/summarize`, { method: 'POST' })
+  return apiFetch(`/api/articles/${articleId}/summarize`, {
+    method: 'POST', credentials: 'include', headers: activityHeaders(),
+  })
 }
 
 

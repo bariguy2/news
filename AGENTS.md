@@ -188,6 +188,64 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Local operator dashboard and aggregate activity (2026-11-08)
+
+Implemented a local-only `/admin` route independent of reader onboarding, private
+operator password/session/CSRF authorization, bounded health/timing/AI reports,
+source controls and idempotent failed-summary retries. Added private request IDs
+and timestamps atomically to every queue path, supplemental worker/stage evidence,
+and eight reporting/activity tables with matching SQLite/PostgreSQL declarations. Daily totals
+survive article retention; PostgreSQL reporting tables enable RLS.
+
+Anonymous browser sessions measure meaningful actions, summary/source opens and
+approximate foreground summary-viewing time. Polling and timing uploads do not
+count as meaningful activity. Includes browser opt-out, bounded delivery,
+seven-day details and thirty-day aggregates. Accounts, remote monitoring,
+behavioral analytics, training data and ranking changes remain future scope.
+README owns setup, exact definitions and limits. The scoped dashboard plan remains
+active until acceptance passes. Operator access requires a privately configured
+password hash; no private configuration was edited.
+
+User smoke-check follow-up: logs showed a reporting `PoolTimeout` at
+2026-11-08 10:54:04 UTC during startup and successful summary publication at
+10:55:33 UTC. The warning incorrectly used only a sticky historical failure time.
+Reporting now distinguishes unresolved failures from recovery after a subsequent
+committed write in each affected path, retains gap history and bypasses the report
+cache for this status. Refresh remains read-only. Added commit-failure, overlapping
+write, unrelated-success, cache and frontend recovery regressions for CI. This
+change does not eliminate startup pool contention or backfill skipped measurements.
+The running backend has not been restarted by the agent; live recovery remains
+unverified until the updated backend is loaded. Follow-up Python AST checks for
+five files and whitespace checks pass; application suites remain pending CI.
+
+Static Python AST checks for 19 changed/new files, JavaScript syntax checks for
+five files, static reporting-table declaration parity, 84 relative documentation
+links/anchors, and whitespace checks pass.
+JSX compilation and browser layout remain for CI. Regression coverage was added for backend
+contracts (including full disposable PostgreSQL schema initialization), frontend
+states/timing and Chrome flows. Application suites/builds were not run locally.
+No services, live database changes, feeds or provider calls were initiated; no
+task-owned service processes remain. No CI result is claimed for this working tree.
+
+Dashboard acceptance scope reduced by user instruction on 2026-11-08: separate
+worker stop/restart, representative overhead and live reporting-recovery checks
+are no longer closure requirements; they were not completed. Automated regression
+coverage remains. Existing CI discovery includes all dashboard suites, including
+the disposable PostgreSQL variant and Chrome flows. Added API-level reporting
+recovery coverage and isolated its process-local state between tests. Backend and
+frontend CI now retain test output artifacts while preserving failure exit codes.
+Dashboard closure requires the four CI jobs on the relevant revision; live
+availability and deployed permissions are not established by those jobs.
+Setup validation: workflow YAML and all 11 shell steps pass syntax checks;
+dashboard Python AST, two JavaScript syntax checks, 52 documentation links/anchors
+and whitespace checks pass. No application tests/builds were run, CI was not
+dispatched, and no services were started or stopped for this setup.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Dashboard and activity acceptance | Uncommitted working tree based on `d79b658`; implementation SHA unknown | Inspect backend SQLite/PostgreSQL, frontend, Chrome and build CI on the committed revision; record tested SHA, run URL and all four successful job outcomes. | Coverage and CI output artifacts configured; execution/results pending. Separate live/restart/overhead acceptance removed by user instruction. Static review does not close acceptance. |
+
+
 ### Backend logging and read-only diagnostics (2026-11-06)
 
 Implemented rotating metadata-only JSON logs, configurable verbosity, request
