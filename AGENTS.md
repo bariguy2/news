@@ -188,91 +188,37 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
-### Dashboard Chrome CI corrections (2026-11-08)
+### Local operator dashboard and activity accepted (2026-11-08)
 
-Inspected [PR run 42475605388](https://github.com/bariguy2/news/actions/runs/42475605388)
-for head `e94e5a199ae8c4a86c897d065f5e860989365553`: backend, frontend and build
-succeeded; Chrome had twelve passes and two failures. Earlier overflow/target
-assertions passed. Remaining failures were programmatic focus not activating
-`:focus-visible`, and activity viewing marking article 1 read before the reading
-flow's first-open animation. Corrected the keyboard check to enter with Tab and
-assigned activity viewing a dedicated article, with assertions preserving article
-1's read/source-open state. User authorized running pipelines and fixing failures;
-corrected-revision CI verification is in progress.
+Delivered local `/admin` access with operator password/session/CSRF protection,
+bounded health/timing/AI reports, source controls, failed-summary retries and
+anonymous aggregate activity/foreground viewing time. README owns definitions,
+privacy, setup and limits; architecture owns the eight private reporting tables
+and API/worker boundaries. Accounts, remote monitoring, behavioral analytics and
+personalized ranking remain future scope.
 
-User-provided push and pull-request Chrome logs both report the same three
-failures and eleven passes: mobile dashboard overflow, a 20.47px privacy-control
-target and onboarding skipped after a preceding test saved shared preferences.
-Run URLs and tested SHAs were not supplied; other job results remain uninspected.
-Corrections on base `803e15d`: contain all dashboard tables in keyboard-focusable
-horizontal scroll regions, allow narrow panels/controls to fit, and give the
-activity-privacy disclosure a minimum 44px target. The activity browser test now
-stubs only its reader bootstrap preferences and verifies shared preferences stay
-unchanged; real activity APIs remain exercised. Browser coverage now checks both
-dashboard views and expanded charts at four widths, keyboard table scrolling,
-and names undersized targets in failure output. CI rerun remains required.
-Both changed browser specs pass JavaScript syntax checks; 67 documentation
-links/anchors and whitespace checks pass. JSX/browser layout validation remains
-for CI. No application suites/builds, service restarts or live data changes were
-performed locally, and no task-owned processes were started.
+Reporting failures distinguish unresolved writes from recovery after a later
+committed write in the affected path, retaining historical gaps. Startup pool
+contention can still drop optional measurements; this is not backfilled. Browser
+corrections contain wide tables in keyboard-scrollable regions, preserve 44px
+privacy controls, and isolate activity fixtures from onboarding preferences and
+first-read article state. Keyboard focus checks now use actual Tab navigation.
 
-### Local operator dashboard and aggregate activity (2026-11-08)
+Verified implementation: `9d709c7f5bb72dcd50c0245de6d2d7e9f1387392`.
+Inspected [push run 42475941691](https://github.com/bariguy2/news/actions/runs/42475941691)
+and [PR #17 run 42475945412](https://github.com/bariguy2/news/actions/runs/42475945412):
+Backend tests (SQLite/disposable PostgreSQL), Frontend tests, Production build and
+Chrome E2E all succeeded in both runs (eight successful checks). The push checks
+that exact commit; the PR run checks its proposed merge with main. Earlier Chrome
+failures at `803e15d` and `e94e5a1` are superseded by this passing evidence.
 
-Implemented a local-only `/admin` route independent of reader onboarding, private
-operator password/session/CSRF authorization, bounded health/timing/AI reports,
-source controls and idempotent failed-summary retries. Added private request IDs
-and timestamps atomically to every queue path, supplemental worker/stage evidence,
-and eight reporting/activity tables with matching SQLite/PostgreSQL declarations. Daily totals
-survive article retention; PostgreSQL reporting tables enable RLS.
-
-Anonymous browser sessions measure meaningful actions, summary/source opens and
-approximate foreground summary-viewing time. Polling and timing uploads do not
-count as meaningful activity. Includes browser opt-out, bounded delivery,
-seven-day details and thirty-day aggregates. Accounts, remote monitoring,
-behavioral analytics, training data and ranking changes remain future scope.
-README owns setup, exact definitions and limits. The scoped dashboard plan remains
-active until acceptance passes. Operator access requires a privately configured
-password hash; no private configuration was edited.
-
-User smoke-check follow-up: logs showed a reporting `PoolTimeout` at
-2026-11-08 10:54:04 UTC during startup and successful summary publication at
-10:55:33 UTC. The warning incorrectly used only a sticky historical failure time.
-Reporting now distinguishes unresolved failures from recovery after a subsequent
-committed write in each affected path, retains gap history and bypasses the report
-cache for this status. Refresh remains read-only. Added commit-failure, overlapping
-write, unrelated-success, cache and frontend recovery regressions for CI. This
-change does not eliminate startup pool contention or backfill skipped measurements.
-The running backend has not been restarted by the agent; live recovery remains
-unverified until the updated backend is loaded. Follow-up Python AST checks for
-five files and whitespace checks pass; application suites remain pending CI.
-
-Static Python AST checks for 19 changed/new files, JavaScript syntax checks for
-five files, static reporting-table declaration parity, 84 relative documentation
-links/anchors, and whitespace checks pass.
-JSX compilation and browser layout remain for CI. Regression coverage was added for backend
-contracts (including full disposable PostgreSQL schema initialization), frontend
-states/timing and Chrome flows. Application suites/builds were not run locally.
-No services, live database changes, feeds or provider calls were initiated; no
-task-owned service processes remain. No CI result is claimed for this working tree.
-
-Dashboard acceptance scope reduced by user instruction on 2026-11-08: separate
-worker stop/restart, representative overhead and live reporting-recovery checks
-are no longer closure requirements; they were not completed. Automated regression
-coverage remains. Existing CI discovery includes all dashboard suites, including
-the disposable PostgreSQL variant and Chrome flows. Added API-level reporting
-recovery coverage and isolated its process-local state between tests. Backend and
-frontend CI now retain test output artifacts while preserving failure exit codes.
-Dashboard closure requires the four CI jobs on the relevant revision; live
-availability and deployed permissions are not established by those jobs.
-Setup validation: workflow YAML and all 11 shell steps pass syntax checks;
-dashboard Python AST, two JavaScript syntax checks, 52 documentation links/anchors
-and whitespace checks pass. No application tests/builds were run, CI was not
-dispatched, and no services were started or stopped for this setup.
-
-| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
-| --- | --- | --- | --- |
-| Dashboard and activity acceptance | Implementation `803e15d`; Chrome corrections uncommitted on that base. Pasted CI run SHAs unknown. | Inspect backend SQLite/PostgreSQL, frontend, Chrome and build CI on the corrected committed revision; record tested SHA, run URL and all four successful job outcomes. | User-provided push/PR Chrome logs show 3 failures and 11 passes in each; corrections added, rerun pending. Other jobs uninspected. Separate live/restart/overhead acceptance removed by user instruction. |
-
+The user removed separate worker stop/restart, representative overhead and live
+reporting-recovery checks from acceptance on 2026-11-08. They were not completed;
+CI does not establish live provider/database availability or deployed permissions.
+The scoped dashboard plan was removed after automated acceptance, with lasting
+contracts retained in README/architecture and roadmap references updated. No
+application suites/builds ran locally; no local services were started/stopped,
+private configuration changed or live data modified by this CI repair task.
 
 ### Backend logging and read-only diagnostics (2026-11-06)
 

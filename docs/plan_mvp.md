@@ -296,14 +296,15 @@ complete. Notifications are a later phase, not a prerequisite for this release.
 
 ## Open implementation decisions and follow-up work
 
-The [local admin dashboard and activity plan](plan_admin_dashboard_analytics.md)
-now covers private local service-health reporting, bounded recovery controls and
+The [local admin dashboard and activity implementation](architecture.md#local-operator-dashboard-and-activity)
+provides private local service-health reporting, bounded recovery controls and
 anonymous aggregate activity, including foreground summary-viewing time.
-Implementation is in the working tree; acceptance remains pending. Accounts,
-behavioral analytics and personalized ranking are separate future tasks. Keep the
-plan until its agreed scope and acceptance checks pass under the repository plan
-lifecycle. [Dashboard operations](../README.md#local-operator-dashboard) defines
-its measurements, privacy controls and limits.
+Its scoped plan was closed after all four CI jobs passed on `9d709c7` in both
+push and PR runs. The user removed separate live restart/recovery and overhead
+checks from acceptance; those checks were not completed. AGENTS records run
+evidence. Accounts, behavioral analytics and personalized ranking remain separate
+future tasks. [Dashboard operations](../README.md#local-operator-dashboard) defines
+measurements, privacy controls and limits.
 
 - Source catalog/acquisition methods, publisher coverage targets, and operating
   budget. Free sources are preferred; hosting and AI costs are separate decisions.

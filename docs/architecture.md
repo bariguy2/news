@@ -420,5 +420,6 @@ the reader privacy disclosure retains a minimum 44px target. The activity E2E
 flow stubs only browser preference reads, leaving shared fixture onboarding state
 unchanged while exercising real activity persistence.
 PostgreSQL dashboard tests use a complete disposable test schema; existing other
-PostgreSQL fixtures retain their documented narrower coverage. See AGENTS for
-pending acceptance, rather than treating this architecture description as a pass.
+PostgreSQL fixtures retain their documented narrower coverage. AGENTS records
+dashboard acceptance on `9d709c7` and the corresponding push/PR CI run evidence;
+these fixture checks do not establish live availability or deployed permissions.
