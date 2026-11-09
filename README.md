@@ -244,6 +244,11 @@ Open [http://localhost:5173](http://localhost:5173). The frontend reads
 Onboarding has three steps. Choose broad categories, then optionally choose more
 focused topics: business industries, sports and teams, technology subjects,
 world regions, or science topics. Finally, choose how AI summaries should read.
+Use the **+** at the end of a category's topic chips to add your own topic,
+such as `Semiconductors` under Business. Type in the input chip and press Enter
+or move focus away to keep the tag. Use the pencil to edit it, the **×** to
+remove it, or Escape to cancel an edit. Each category allows up to 20 selected
+topics, including presets.
 Team choices include a short starting list and an **Add team** field.
 **Back to categories** and **Back to topics** preserve current choices;
 removing a category clears its details, and removing a sport clears its teams.
@@ -261,7 +266,7 @@ starts a fresh selection; there is no saved draft.
 Matching uses whole words/phrases and explicit aliases in headlines and RSS
 descriptions, including common team nicknames. It is a conservative text matcher,
 not semantic classification: stories can be missed when the source does not name
-the selected interest or a known alias. Custom teams match their full saved name;
+the selected interest or a known alias. Custom tags and teams match their full saved phrase;
 reports mentioning a selected team and its opponent can appear. Selecting a
 region matches the places named in the report, not the publisher's location.
 The filter runs before ranking and the result limit in all four sort modes,

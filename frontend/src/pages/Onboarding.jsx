@@ -81,7 +81,7 @@ function Onboarding({ onComplete }) {
           ? 'What should make your front page?' : step === 2 ? 'Make it more your own.' : 'How do you like your news?'}</h1>
         <p className="lede">
           {step === 1 ? 'Choose at least one category. Next, pick the topics and teams you care about.'
-            : step === 2 ? 'Choose a few interests within your categories. These choices are optional.'
+            : step === 2 ? 'Choose suggested interests or add your own tags. These choices are optional.'
               : 'Choose the tone, length, and layout of your AI summaries. Facts and Impact stay separate.'}
         </p>
 

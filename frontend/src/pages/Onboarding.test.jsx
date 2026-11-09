@@ -79,6 +79,73 @@ it('allows broad interests without choosing subtopics', async () => {
   expect(onComplete).toHaveBeenCalledOnce()
 })
 
+function openTag(category) {
+  const plus = screen.getByRole('button', { name: `Add tag to ${category}` })
+  fireEvent.click(plus)
+  return screen.getByRole('textbox', { name: `Add custom tag for ${category}` })
+}
+
+function enterTag(category, value) {
+  const input = openTag(category)
+  fireEvent.change(input, { target: { value } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+}
+
+it('adds, edits, and removes inline topic pills before saving preferences', async () => {
+  await start()
+  const business = openTag('Business')
+  expect(business).toHaveFocus()
+  expect(business).toHaveAttribute('placeholder', 'Add your topic')
+  const plus = screen.getByRole('button', { name: 'Add tag to Business' })
+  expect(business.closest('.custom-topic').nextElementSibling).toBe(plus)
+  fireEvent.change(business, { target: { value: '  Supply chains  ' } })
+  fireEvent.keyDown(business, { key: 'Enter' })
+  expect(plus).toHaveFocus()
+  enterTag('Business', 'SUPPLY-CHAINS')
+  expect(screen.queryByRole('button', { name: 'Edit topic SUPPLY-CHAINS', exact: true })).not.toBeInTheDocument()
+  enterTag('Business', 'energy')
+  expect(screen.getByRole('checkbox', { name: 'Energy' })).toBeChecked()
+
+  enterTag('Sports', 'Olympics')
+  fireEvent.click(screen.getByRole('button', { name: 'Edit topic Olympics' }))
+  const sports = screen.getByRole('textbox', { name: 'Edit topic Olympics' })
+  expect(sports).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'Remove topic Olympics' })).toBeVisible()
+  fireEvent.change(sports, { target: { value: 'Winter Olympics' } })
+  fireEvent.keyDown(sports, { key: 'Enter' })
+  expect(screen.queryByRole('textbox', { name: 'Add another winter olympics team' })).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to topics' }))
+  expect(screen.getByRole('button', { name: 'Edit topic Winter Olympics' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit topic Supply chains' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove topic Supply chains' }))
+  expect(screen.queryByText('Supply chains')).not.toBeInTheDocument()
+  expect(updatePreferences).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Build my briefing' }))
+  await waitFor(() => expect(updatePreferences).toHaveBeenCalledWith(['Business', 'Sports'], {
+    Business: { topics: ['Energy'], teams: {} },
+    Sports: { topics: ['Winter Olympics'], teams: {} },
+  }, DEFAULT_SUMMARY_STYLE))
+})
+
+it('rejects tags without a searchable word and caps the combined topic selection', async () => {
+  await start(['Business'])
+  enterTag('Business', '???')
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter a tag with a letter or number.')
+  fireEvent.click(screen.getByRole('button', { name: 'Discard new topic' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Energy' }))
+  for (let index = 0; index < 19; index++) enterTag('Business', `Topic ${index}`)
+  fireEvent.click(screen.getByRole('button', { name: 'Add tag to Business' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose up to 20 topics per category.')
+  expect(screen.queryByRole('textbox', { name: 'Add custom tag for Business' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Energy' }))
+  enterTag('Business', 'One extra topic')
+  expect(screen.getByRole('button', { name: 'Edit topic One extra topic' })).toBeVisible()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
 it('keeps choices on a failed save and prevents duplicate saves until retry', async () => {
   let rejectSave
   updatePreferences.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject }))

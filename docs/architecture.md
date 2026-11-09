@@ -88,7 +88,9 @@ The system uses:
   candidates in all modes before ranking/limits through `app/interests.py`.
   Selected teams narrow their sport; choices are alternatives and categories
   without details stay broad. Matching uses headline/visible RSS text only, with
-  explicit aliases (custom teams use full names), not semantic classification.
+  explicit aliases for catalog choices and full phrases for custom topics and teams.
+  Onboarding saves custom tags as topics in the selected category's existing
+  `focused_interests` payload. Custom tags filter the existing RSS coverage.
   Secondary discovery categories count for inclusion and matching; primary
   display metadata stays. List/detail `subcategory_tags` describe source mentions.
   Internal excerpts, membership and publisher keys are never returned.

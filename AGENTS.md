@@ -189,6 +189,14 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Custom onboarding tags
+
+Onboarding accepts typed tags in every selected category and saves them as
+focused topics alongside preset choices. The inline plus control opens an
+input pill, and the pencil and remove controls edit or delete custom pills.
+Existing headline and RSS phrase matching handles these topics. The change adds
+no collection sources or AI requests. Frontend regression coverage awaits GitHub CI.
+
 ### Frontend rebase and account work (2026-11-08)
 
 Rebased the account/bookmark and supplemental read-indicator changes on
@@ -273,6 +281,7 @@ feeds. This smoke check does not verify rotation, failure/restart recovery or CI
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |
+| Custom onboarding tags | Uncommitted change based on `fb8de06` | Inspect Frontend tests on the committed revision for inline creation, editing, removal, selection limits, and the saved category payload. | Onboarding regressions added. CI pending. |
 | Logging and diagnostic acceptance | Uncommitted working tree based on `5e097b9`; implementation SHA unknown | Inspect backend CI including new logging/SQLite/PostgreSQL tests on the committed revision. Obtain authorized isolated launcher lifecycle execution for restart history and bootstrap failures. Record tested SHA, jobs/results and cleanup. | Static checks and the PostgreSQL live smoke check above passed; CI, rotation and lifecycle execution pending. Existing runs do not cover this working tree. |
 
 ### Rebase reconciliation (2026-11-06)
