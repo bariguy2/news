@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { authClient } from '../auth.js'
 
 export default function SignIn({ recovery = false, initialError = '' }) {
+  const passwordHintId = useId()
   const [mode, setMode] = useState(recovery ? 'reset' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -59,12 +60,15 @@ export default function SignIn({ recovery = false, initialError = '' }) {
           <input type="email" required autoComplete="email" maxLength={254}
             value={email} onChange={(event) => setEmail(event.target.value)} />
         </label>}
-        {mode !== 'forgot' && <label>Password
-          <input type="password" required minLength={mode === 'login' ? 1 : 12} maxLength={128}
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            value={password} onChange={(event) => setPassword(event.target.value)} />
-          {mode !== 'login' && <small>Use at least 12 characters.</small>}
-        </label>}
+        {mode !== 'forgot' && <div className="auth-password">
+          <label>Password
+            <input type="password" required minLength={mode === 'login' ? 1 : 12} maxLength={128}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              aria-describedby={mode === 'login' ? undefined : passwordHintId}
+              value={password} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          {mode !== 'login' && <small id={passwordHintId}>Use at least 12 characters.</small>}
+        </div>}
         {error && <p role="alert">{error}</p>}
         {message && <p role="status">{message}</p>}
         <button className="primary-button" disabled={busy} type="submit">

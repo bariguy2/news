@@ -189,13 +189,24 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Backend and frontend CI repair (2026-11-10)
+
+On `5477a8b`, [push run 42758577668](https://github.com/bariguy2/news/actions/runs/42758577668)
+passed Chrome E2E and the production build. Backend tests failed while building
+the legacy SQLite fixture because its SQL text edits left out a comma before
+`requested_summary_style`. Frontend tests failed because the signup password
+hint was part of the field's label. The fixture now drops the migrated columns
+from a valid schema, and the password hint is an accessible description.
+Verification of the fixes awaits a new CI run.
+
 ### Country article tags
 
 Feed cards and summary headers show country names from a curated catalog when
 the headline or visible RSS description mentions them. Flag emoji precede
 the names using a locally served font. These passive labels
 apply across categories and do not change feed matching or collection.
-Backend, frontend, and Chrome regressions await CI.
+Chrome E2E passed on `5477a8b`. The combined backend and frontend suites await
+verification after the CI repair above.
 
 ### Custom onboarding tags
 
@@ -289,7 +300,7 @@ feeds. This smoke check does not verify rotation, failure/restart recovery or CI
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |
-| Country article tags | Uncommitted change based on `b304dc6` | Inspect backend, frontend, and Chrome CI for source-only detection, list/detail responses, and badge rendering at narrow widths. | Matching, API, and UI regressions added. CI pending. |
+| Country article tags | `5477a8b` | Confirm passing backend and frontend suites on a revision with the CI repair. | Chrome E2E and production build passed in [push run 42758577668](https://github.com/bariguy2/news/actions/runs/42758577668). Backend and frontend each reported one failure, addressed above. |
 | Custom onboarding tags | Uncommitted change based on `fb8de06` | Inspect Frontend tests on the committed revision for inline creation, editing, removal, selection limits, and the saved category payload. | Onboarding regressions added. CI pending. |
 | Logging and diagnostic acceptance | Uncommitted working tree based on `5e097b9`; implementation SHA unknown | Inspect backend CI including new logging/SQLite/PostgreSQL tests on the committed revision. Obtain authorized isolated launcher lifecycle execution for restart history and bootstrap failures. Record tested SHA, jobs/results and cleanup. | Static checks and the PostgreSQL live smoke check above passed; CI, rotation and lifecycle execution pending. Existing runs do not cover this working tree. |
 

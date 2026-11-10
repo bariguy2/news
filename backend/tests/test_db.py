@@ -101,16 +101,20 @@ class DatabaseTests(unittest.TestCase):
     def test_existing_database_migrates_without_losing_articles_or_read_status(self) -> None:
         self.db_path.parent.mkdir(parents=True)
         with sqlite3.connect(self.db_path, factory=db.ClosingConnection) as conn:
-            conn.executescript(db.SCHEMA_PATH.read_text().replace(
-                "summary_status TEXT NOT NULL DEFAULT 'pending',", "summary_status TEXT NOT NULL DEFAULT 'pending'"
-            ).replace('    original_opened_at TEXT,\n', '').replace('    read_at TEXT\n', '')
-                .replace('    summary_requested_at TEXT,\n', '').replace('    summary_request_id TEXT,\n', ''))
+            conn.executescript(db.SCHEMA_PATH.read_text(encoding="utf-8"))
+            for column in ('read_at', 'original_opened_at', 'summary_requested_at',
+                           'summary_request_id', 'requested_summary_style'):
+                conn.execute(f'ALTER TABLE articles DROP COLUMN {column}')
             conn.execute("INSERT INTO feeds (id, name, url, category) VALUES (99, 'Legacy', 'https://example.com/feed', 'Tech')")
             conn.execute("INSERT INTO articles (feed_id, url, title, source, category, fetched_at) VALUES (99, 'https://example.com/legacy', 'Legacy', 'Source', 'Tech', 'now')")
         db.init_db()
         with db.get_conn() as conn:
-            self.assertIsNone(conn.execute("SELECT read_at FROM articles").fetchone()[0])
-            self.assertEqual((None, None), tuple(conn.execute('SELECT summary_requested_at, summary_request_id FROM articles').fetchone()))
+            migrated = conn.execute("""
+                SELECT read_at, original_opened_at, summary_requested_at,
+                       summary_request_id, requested_summary_style
+                FROM articles
+            """).fetchone()
+            self.assertEqual((None, None, None, None, None), tuple(migrated))
             conn.execute("UPDATE articles SET read_at = '2026-10-09T12:00:00+00:00'")
         db.init_db()
         with db.get_conn() as conn:

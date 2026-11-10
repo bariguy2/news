@@ -735,6 +735,7 @@ h1 {
 .story-bookmark:disabled { opacity: 0.5; cursor: wait; }
 .auth-page { max-width: 34rem; margin-inline: auto; }
 .auth-form { display: grid; gap: 1rem; }
+.auth-password { display: grid; gap: 0.4rem; }
 .auth-form label { display: grid; gap: 0.4rem; font-weight: 650; }
 .auth-form input {
   width: 100%;
