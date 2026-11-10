@@ -266,9 +266,13 @@ Lists omit summaries and source text; details also omit source text. Search
 covers title, source, category, RSS excerpt, and saved summary sections.
 
 `subcategory_tags` is an array of `{kind, label, parent}` objects. Kind is
-`topic` or `team`; parent is the sport for a team and null for a topic. The
-backend detects source-text mentions from the same alias catalog used for
-filtering, including catalog teams in broad feeds and full-name custom choices.
+`topic`, `team`, or `country`. Parent is the sport for a team and null otherwise.
+The backend detects topics and teams with the existing alias catalog and uses a
+curated country-name and alias catalog across all categories. Country tags are
+derived for returned articles after filtering and ranking. A country badge takes
+the place of an identically named custom topic badge.
+The frontend maps canonical country labels to emoji and serves the flag font
+locally. Keep `frontend/src/data/countryCodes.json` aligned with `COUNTRY_NAMES`.
 Tags are not inferred from preferences alone, source publisher, or generated text.
 List/detail responses retain their source-text privacy boundaries.
 

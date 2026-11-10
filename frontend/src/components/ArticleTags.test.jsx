@@ -25,13 +25,18 @@ describe('article subcategory badges', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('shows topic names and branded team badges without extra interactive controls', () => {
+  it('shows topic, country, and branded team badges without extra interactive controls', () => {
     const { container } = render(<ArticleTags tags={[
       { kind: 'topic', label: 'Basketball', parent: null },
       { kind: 'team', label: 'Toronto Raptors', parent: 'Basketball' },
+      { kind: 'country', label: 'Canada', parent: null },
     ]} />)
-    expect(screen.getByRole('list', { name: 'Article topics and teams' })).toBeVisible()
+    expect(screen.getByRole('list', { name: 'Article tags' })).toBeVisible()
     expect(screen.getByText('Basketball')).toBeVisible()
+    const country = screen.getByText('Canada').closest('li')
+    expect(country).toHaveClass('article-tag-country')
+    expect(country.firstElementChild).toHaveTextContent('🇨🇦')
+    expect(country.firstElementChild).toHaveAttribute('aria-hidden', 'true')
     const label = screen.getByText('Toronto Raptors')
     expect(label.closest('li').style.getPropertyValue('--tag-accent')).toMatch(/^#[0-9a-f]{6}$/i)
     const logo = container.querySelector('img')

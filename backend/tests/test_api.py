@@ -754,6 +754,8 @@ class ApiTests(unittest.TestCase):
 
     def test_list_and_detail_expose_source_based_subcategory_tags_without_source_text(self):
         article_id = self.insert_article('Raptors-beat-Celtics', category='Sports', published_at=None)
+        with db.get_conn() as conn:
+            conn.execute('UPDATE articles SET raw_excerpt = ? WHERE id = ?', ('The teams played in Canada.', article_id))
         self.save_interests({'Sports': {'topics': ['Basketball'], 'teams': {'Basketball': ['Toronto Raptors']}}})
         listing = self.client.get('/api/articles?category=Sports').json()[0]
         detail = self.client.get(f'/api/articles/{article_id}').json()
@@ -761,6 +763,7 @@ class ApiTests(unittest.TestCase):
             {'kind': 'topic', 'label': 'Basketball', 'parent': None},
             {'kind': 'team', 'label': 'Toronto Raptors', 'parent': 'Basketball'},
             {'kind': 'team', 'label': 'Boston Celtics', 'parent': 'Basketball'},
+            {'kind': 'country', 'label': 'Canada', 'parent': None},
         ]
         self.assertEqual(expected, listing['subcategory_tags'])
         self.assertEqual(expected, detail['subcategory_tags'])

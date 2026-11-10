@@ -279,8 +279,11 @@ this state instead of filling it with unrelated news.
 
 Article cards and summary headers retain the main category badge and now show
 detected subcategory tags, such as **Basketball**, **Toronto Raptors**, or
-**Cybersecurity**. They describe matches in the headline/RSS description, not
-just the reader's selections: a Raptors–Celtics report can show both teams.
+**Cybersecurity**. Country tags such as **Canada**, **Japan**, and **United States**
+can appear in every category when a supported country name or alias is mentioned.
+Country names are preceded by flag emoji rendered with a [local flag font](frontend/public/fonts/README.md).
+These badges describe the headline and visible RSS description. A Raptors–Celtics
+report can show both teams.
 Catalog tags work in broad category feeds too. The same matcher limitations
 apply, so unrecognized wording can leave an article with only its main category.
 
@@ -296,11 +299,12 @@ outside the current implementation.
 
 Article list/detail responses add `subcategory_tags`, an array such as
 `[{ "kind": "team", "label": "Toronto Raptors", "parent": "Basketball" }]`.
-Kind is `topic` or `team`. The parent identifies a team's sport; ordinary topics
-have a null parent. These
-are text metadata for any REST client; frontend presentation supplies the local
-logos/colors. Source descriptions, extracted text, and partial summaries remain
-private. Tags are computed on request without a schema migration or AI call.
+Kind is `topic`, `team`, or `country`. The parent identifies a team's sport.
+Topic and country tags have a null parent. Country tags use a curated set of
+names and aliases as display labels. They do not affect filtering or ranking.
+The API returns text labels, and the frontend supplies the local logos and colors.
+Source descriptions, extracted text, and partial summaries remain private.
+Tags are computed on request without a schema migration or AI call.
 
 `GET` and `POST /api/preferences` now include optional `focused_interests`, a
 map from selected category to `{ "topics": [...], "teams": { "Basketball":

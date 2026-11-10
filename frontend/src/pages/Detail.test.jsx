@@ -79,7 +79,7 @@ describe('reading article summaries', () => {
     expect(await screen.findByText('Toronto Raptors')).toBeVisible()
     expect(screen.getByText('Basketball')).toBeVisible()
     expect(screen.getByText('Sports')).toBeVisible()
-    expect(screen.getByRole('list', { name: 'Article topics and teams' })).toBeVisible()
+    expect(screen.getByRole('list', { name: 'Article tags' })).toBeVisible()
   })
 
   it('keeps Summary read while saving an original open fails and is retried', async () => {

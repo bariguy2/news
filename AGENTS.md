@@ -189,6 +189,14 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Country article tags
+
+Feed cards and summary headers show country names from a curated catalog when
+the headline or visible RSS description mentions them. Flag emoji precede
+the names using a locally served font. These passive labels
+apply across categories and do not change feed matching or collection.
+Backend, frontend, and Chrome regressions await CI.
+
 ### Custom onboarding tags
 
 Onboarding accepts typed tags in every selected category and saves them as
@@ -281,6 +289,7 @@ feeds. This smoke check does not verify rotation, failure/restart recovery or CI
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |
+| Country article tags | Uncommitted change based on `b304dc6` | Inspect backend, frontend, and Chrome CI for source-only detection, list/detail responses, and badge rendering at narrow widths. | Matching, API, and UI regressions added. CI pending. |
 | Custom onboarding tags | Uncommitted change based on `fb8de06` | Inspect Frontend tests on the committed revision for inline creation, editing, removal, selection limits, and the saved category payload. | Onboarding regressions added. CI pending. |
 | Logging and diagnostic acceptance | Uncommitted working tree based on `5e097b9`; implementation SHA unknown | Inspect backend CI including new logging/SQLite/PostgreSQL tests on the committed revision. Obtain authorized isolated launcher lifecycle execution for restart history and bootstrap failures. Record tested SHA, jobs/results and cleanup. | Static checks and the PostgreSQL live smoke check above passed; CI, rotation and lifecycle execution pending. Existing runs do not cover this working tree. |
 

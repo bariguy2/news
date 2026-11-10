@@ -100,6 +100,37 @@ def normalize(text: str) -> str:
     return " " + " ".join(words) + " "
 
 
+# Start with commonly covered countries. Omit ambiguous stand-alone names
+# such as Georgia, Jordan, and Turkey, and abbreviations such as CA and IN.
+COUNTRY_NAMES = (
+    "Argentina", "Australia", "Austria", "Bangladesh", "Belgium", "Brazil",
+    "Canada", "Chile", "China", "Colombia", "Costa Rica", "Cuba", "Czechia",
+    "Denmark", "Egypt", "Ethiopia", "Finland", "France", "Germany", "Ghana",
+    "Greece", "Hungary", "Iceland", "India", "Indonesia", "Iran", "Iraq",
+    "Ireland", "Israel", "Italy", "Japan", "Kenya", "Lebanon", "Malaysia",
+    "Mexico", "Morocco", "Netherlands", "New Zealand", "Nigeria", "North Korea",
+    "Norway", "Pakistan", "Palestine", "Peru", "Philippines", "Poland", "Portugal", "Qatar",
+    "Romania", "Russia", "Saudi Arabia", "Singapore", "Somalia", "South Africa",
+    "South Korea", "South Sudan", "Spain", "Sudan", "Sweden", "Switzerland",
+    "Syria", "Taiwan", "Thailand", "Tunisia", "Türkiye", "Ukraine", "United Arab Emirates",
+    "United Kingdom", "United States", "Venezuela", "Vietnam", "Yemen",
+)
+COUNTRY_LABELS = {normalize(name).strip(): name for name in COUNTRY_NAMES}
+COUNTRY_LABELS.update({
+    "britain": "United Kingdom", "great britain": "United Kingdom",
+    "u k": "United Kingdom", "uk": "United Kingdom",
+    "u s": "United States", "u s a": "United States", "usa": "United States",
+    "uae": "United Arab Emirates", "u a e": "United Arab Emirates",
+    "czech republic": "Czechia", "republic of korea": "South Korea",
+    "turkiye": "Türkiye", "republic of turkey": "Türkiye", "viet nam": "Vietnam",
+})
+# Longer phrases win at the same position (South Sudan must not also tag Sudan).
+COUNTRY_PATTERN = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, sorted(COUNTRY_LABELS, key=len, reverse=True))) + r")\b"
+)
+UPPERCASE_US = re.compile(r"\bUS\b")
+
+
 class DescriptionText(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -163,11 +194,15 @@ def build_interest_filters(raw: str) -> dict[str, tuple[str, ...]]:
     return filters
 
 
-def source_text(article) -> str:
-    """Normalize only the headline and visible RSS description text."""
+def _visible_source_text(article) -> str:
     description = DescriptionText()
     description.feed(article["raw_excerpt"] or "")
-    return normalize(article["title"] + " " + " ".join(description.parts))
+    return article["title"] + " " + " ".join(description.parts)
+
+
+def source_text(article) -> str:
+    """Normalize only the headline and visible RSS description text."""
+    return normalize(_visible_source_text(article))
 
 
 def matches_interests(article, filters: dict[str, tuple[str, ...]], *, text: str | None = None) -> bool:
@@ -178,14 +213,19 @@ def matches_interests(article, filters: dict[str, tuple[str, ...]], *, text: str
     return any(term in text for term in alternatives)
 
 
-def subcategory_tags(article, interests: dict | None = None, *, text: str | None = None) -> list[dict]:
+def subcategory_tags(article, interests: dict | None = None) -> list[dict]:
     """Label source mentions, independent of which interests the reader chose.
 
-    Catalog teams (including opponents) are recognized in broad feeds too.
+    Catalog teams (including opponents) and countries are recognized in broad feeds too.
     Saved custom topics/teams are also recognized by their full names. Badges
     never come from preferences alone, generated output, or publisher names.
     """
-    text = text if text is not None else source_text(article)
+    visible = _visible_source_text(article)
+    text = normalize(visible)
+    countries = dict.fromkeys(COUNTRY_LABELS[match.group()] for match in COUNTRY_PATTERN.finditer(text))
+    if UPPERCASE_US.search(visible):
+        countries.setdefault("United States", None)
+    country_keys = {normalize(country) for country in countries}
     category = article["category"]
     selection = (interests or {}).get(category, {})
     selection = selection if isinstance(selection, dict) else {}
@@ -209,7 +249,9 @@ def subcategory_tags(article, interests: dict | None = None, *, text: str | None
                         teams[team] = ""
         matched_teams = [team for team, variants in teams.items()
                          if any(normalize(term) in text for term in (team, *variants.split("|")) if term.strip())]
-        if matched_teams or any(normalize(term) in text for term in (topic, *aliases.split("|")) if term.strip()):
+        if normalize(topic) not in country_keys and (
+            matched_teams or any(normalize(term) in text for term in (topic, *aliases.split("|")) if term.strip())
+        ):
             tags.append({"kind": "topic", "label": topic, "parent": None})
         tags.extend({"kind": "team", "label": team, "parent": topic} for team in matched_teams)
-    return tags
+    return tags + [{"kind": "country", "label": country, "parent": None} for country in countries]

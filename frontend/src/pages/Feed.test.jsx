@@ -298,7 +298,7 @@ describe('feed polling', () => {
     await act(async () => {})
     expect(screen.getAllByText('Toronto Raptors')).toHaveLength(2)
     expect(screen.getAllByText('Basketball')).toHaveLength(2)
-    expect(screen.getAllByRole('list', { name: 'Article topics and teams' })).toHaveLength(2)
+    expect(screen.getAllByRole('list', { name: 'Article tags' })).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'Open summary: Raptors story 1' })).toHaveAttribute('href', '/article/2')
   })
 

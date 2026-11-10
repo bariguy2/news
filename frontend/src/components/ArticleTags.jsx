@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import countryCodes from '../data/countryCodes.json'
 import teamBadges from '../data/teamBadges.json'
 
 
@@ -14,14 +15,23 @@ function TeamMark({ label, badge }) {
 }
 
 
+function CountryFlag({ label }) {
+  if (!Object.hasOwn(countryCodes, label)) return null
+  // Flag emoji are pairs of regional indicators corresponding to the country code.
+  const indicators = Array.from(countryCodes[label], (letter) => 0x1F1E6 + letter.charCodeAt(0) - 65)
+  return <span className="country-flag" aria-hidden="true">{String.fromCodePoint(...indicators)}</span>
+}
+
+
 export default function ArticleTags({ tags = [] }) {
   if (!tags?.length) return null
-  return <ul className="article-tags" aria-label="Article topics and teams">
+  return <ul className="article-tags" aria-label="Article tags">
     {tags.map((tag) => {
       const badge = tag.kind === 'team' && Object.hasOwn(teamBadges, tag.label) ? teamBadges[tag.label] : null
-      return <li className={`article-tag${tag.kind === 'team' ? ' article-tag-team' : ''}`}
+      return <li className={`article-tag article-tag-${tag.kind}`}
         key={`${tag.kind}:${tag.parent ?? ''}:${tag.label}`} style={badge ? { '--tag-accent': badge.color } : undefined}>
         {tag.kind === 'team' && <TeamMark label={tag.label} badge={badge} />}
+        {tag.kind === 'country' && <CountryFlag label={tag.label} />}
         <span className="article-tag-label">{tag.label}</span>
       </li>
     })}

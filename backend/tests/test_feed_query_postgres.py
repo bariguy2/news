@@ -234,7 +234,7 @@ class FeedQueryPostgresTests(unittest.TestCase):
             self.assertEqual([match], [row['id'] for row in rows])
 
     def test_api_privacy_cache_keys_preferences_and_filtered_publisher_choices(self):
-        golf = self.insert('Golf update', category='Sports', feed=2, status='done')
+        golf = self.insert('Golf update', category='Sports', excerpt='The event is in Canada.', feed=2, status='done')
         self.insert('Tennis update', category='Sports', feed=1)
         secondary = self.insert('Golf elsewhere', category='World', feed=3)
         self.raw.execute("UPDATE preferences SET selected_categories = '[\"Sports\"]', focused_interests = %s",
@@ -246,7 +246,10 @@ class FeedQueryPostgresTests(unittest.TestCase):
                 self.assertEqual(200, result.status_code)
                 self.assertEqual([golf], [row['id'] for row in result.json()])
                 self.assertEqual(set(articles.ArticleListItem.model_fields), set(result.json()[0]))
-                self.assertEqual([{'kind': 'topic', 'label': 'Golf', 'parent': None}], result.json()[0]['subcategory_tags'])
+                self.assertEqual([
+                    {'kind': 'topic', 'label': 'Golf', 'parent': None},
+                    {'kind': 'country', 'label': 'Canada', 'parent': None},
+                ], result.json()[0]['subcategory_tags'])
             self.assertEqual(['Source B'], self.client.get('/api/publishers').json())
             self.client.post(f'/api/articles/{golf}/read')
             self.client.post(f'/api/articles/{golf}/original-opened')

@@ -9,6 +9,7 @@ const detail = {
     { kind: 'topic', label: 'Basketball', parent: null },
     { kind: 'team', label: 'Toronto Raptors', parent: 'Basketball' },
     { kind: 'team', label: 'Boston Celtics', parent: 'Basketball' },
+    { kind: 'country', label: 'Canada', parent: null },
   ],
 }
 
@@ -23,16 +24,22 @@ async function mockArticles(page) {
   await page.route('**/api/articles/9001', (route) => route.fulfill({ json: detail }))
 }
 
-test('subcategory and branded team tags wrap on cards and remain visible in details', async ({ page }) => {
+test('topic, team, and country tags wrap on cards and remain visible in details', async ({ page }) => {
   await mockArticles(page)
   await page.goto('/feed')
   const card = page.getByRole('link', { name: 'Open summary: Raptors beat the Celtics' })
   const raptors = card.locator('.article-tag-team').filter({ hasText: 'Toronto Raptors' })
+  const flag = card.locator('.country-flag')
+  await expect(flag).toHaveText('🇨🇦')
+  const loadedFlagFonts = await page.evaluate(async () =>
+    (await document.fonts.load('16px "Article Country Flags"', '🇨🇦')).length)
+  expect(loadedFlagFonts).toBeGreaterThan(0)
   for (const width of [320, 390, 430, 1280]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(raptors).toBeVisible()
     await expect(card.getByText('Basketball', { exact: true })).toBeVisible()
     await expect(card.getByText('Boston Celtics', { exact: true })).toBeVisible()
+    await expect(card.getByText('Canada', { exact: true })).toBeVisible()
     await expect.poll(() => raptors.locator('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
     expect(await raptors.locator('img').evaluate((image) => [image.width, image.height])).toEqual([20, 20])
     expect(await raptors.evaluate((element) => getComputedStyle(element).getPropertyValue('--tag-accent').trim())).toMatch(/^#[0-9a-f]{6}$/i)
@@ -48,7 +55,9 @@ test('subcategory and branded team tags wrap on cards and remain visible in deta
   }
   await card.click()
   await expect(page.getByRole('heading', { name: 'Raptors beat the Celtics' })).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Article topics and teams' }).getByText('Toronto Raptors')).toBeVisible()
+  const tags = page.getByRole('list', { name: 'Article tags' })
+  await expect(tags.getByText('Toronto Raptors')).toBeVisible()
+  await expect(tags.getByText('Canada', { exact: true })).toBeVisible()
   await expect(page.getByText('Sports', { exact: true })).toBeVisible()
 })
 

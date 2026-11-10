@@ -477,6 +477,18 @@ h1 {
 }
 
 .article-tag-label { min-width: 0; overflow-wrap: anywhere; }
+.article-tag-country { --tag-accent: var(--accent-dark); }
+@font-face {
+  font-family: 'Article Country Flags';
+  src: url('/fonts/TwemojiCountryFlags.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+1F1E6-1F1FF;
+}
+.country-flag {
+  flex: 0 0 1.25rem;
+  text-align: center;
+  font: 1rem/1 'Article Country Flags', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
 .article-tag-team { padding: 0.2rem 0.6rem 0.2rem 0.25rem; }
 .team-mark {
   display: inline-flex;

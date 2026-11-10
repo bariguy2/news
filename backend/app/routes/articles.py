@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api", tags=["articles"], dependencies=[Depends(requi
 
 
 class ArticleTag(BaseModel):
-    kind: Literal['topic', 'team']
+    kind: Literal['topic', 'team', 'country']
     label: str
     parent: str | None = None
 
@@ -167,7 +167,7 @@ def list_articles(
                          limit, tuple(categories), json.dumps(interests, sort_keys=True))
             rows = cached_candidates(cache_key, lambda: select_articles(
                 conn, where, parameters, categories, filters, interests, sort, order, limit))
-            result = [dict(row, subcategory_tags=subcategory_tags(row, interests)) for row in rows]
+            result = [dict(row) for row in rows]
         else:
             # Both strict matching and briefing ranking must precede the public limit.
             limit_in_sql = not filters and sort != 'briefing'
@@ -199,7 +199,6 @@ def list_articles(
                 if not matching_categories:
                     continue
                 article['categories'] = matching_categories
-                article['subcategory_tags'] = subcategory_tags(article, interests, text=text)
                 result.append(article)
                 if sort != 'briefing' and len(result) == limit:
                     break
@@ -212,6 +211,8 @@ def list_articles(
             for article in result:
                 state = states.get(article['url'], {})
                 article.update(read_at=state.get("read_at"), original_opened_at=state.get("original_opened_at"))
+    for article in result:
+        article["subcategory_tags"] = subcategory_tags(article, interests)
     # Internal ranking and matching inputs must never escape public responses.
     fields = ArticleListItem.model_fields
     return [{key: row[key] for key in fields} for row in result]
