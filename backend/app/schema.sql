@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS articles (
     summary_requested_at TEXT,
     summary_request_id TEXT,
     original_opened_at TEXT,
+    requested_summary_style TEXT,
     read_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC);
@@ -170,3 +171,35 @@ CREATE INDEX IF NOT EXISTS idx_activity_events_session ON activity_events(sessio
 CREATE INDEX IF NOT EXISTS idx_activity_events_time ON activity_events(observed_at);
 CREATE INDEX IF NOT EXISTS idx_articles_summary_status ON articles(summary_status);
 CREATE INDEX IF NOT EXISTS idx_ai_attempts_created ON ai_attempts(created_at);
+
+-- Account IDs belong to this application and can survive an auth-provider move.
+CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    issuer TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (issuer, subject)
+);
+CREATE TABLE IF NOT EXISTS account_preferences (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    selected_categories TEXT NOT NULL DEFAULT '[]',
+    onboarded INTEGER NOT NULL DEFAULT 0,
+    focused_interests TEXT NOT NULL DEFAULT '{}',
+    summary_style TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS account_article_state (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    article_url TEXT NOT NULL,
+    read_at TEXT,
+    original_opened_at TEXT,
+    PRIMARY KEY (account_id, article_url)
+);
+CREATE TABLE IF NOT EXISTS bookmarks (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    article_url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    PRIMARY KEY (account_id, article_url)
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_saved ON bookmarks(account_id, saved_at DESC);

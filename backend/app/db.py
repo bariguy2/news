@@ -181,6 +181,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE articles ADD COLUMN read_at TEXT")
             if "original_opened_at" not in columns:
                 conn.execute("ALTER TABLE articles ADD COLUMN original_opened_at TEXT")
+            if "requested_summary_style" not in columns:
+                conn.execute("ALTER TABLE articles ADD COLUMN requested_summary_style TEXT")
             if "summary_version_id" not in columns:
                 conn.execute("ALTER TABLE articles ADD COLUMN summary_version_id TEXT")
             for name in ('summary_requested_at', 'summary_request_id'):

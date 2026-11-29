@@ -30,6 +30,7 @@ describe('news application flow', () => {
     vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
       const request = new URL(url)
       const method = options.method ?? 'GET'
+      if (request.pathname === '/api/bookmarks') return response([])
 
       if (request.pathname === '/api/preferences' && method === 'GET') {
         return response({

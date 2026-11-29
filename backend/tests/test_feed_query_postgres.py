@@ -8,9 +8,11 @@ import random
 import unittest
 from unittest.mock import patch
 
+from fastapi import Header
 from fastapi.testclient import TestClient
 
 from app import db, feed_cache
+from app.accounts import Account
 from app.feed_query import refresh_features, select_articles
 from app.interests import build_interest_filters, source_text
 from app.main import app
@@ -232,7 +234,7 @@ class FeedQueryPostgresTests(unittest.TestCase):
             self.assertEqual([match], [row['id'] for row in rows])
 
     def test_api_privacy_cache_keys_preferences_and_filtered_publisher_choices(self):
-        golf = self.insert('Golf update', category='Sports', feed=2, status='done')
+        golf = self.insert('Golf update', category='Sports', excerpt='The event is in Canada.', feed=2, status='done')
         self.insert('Tennis update', category='Sports', feed=1)
         secondary = self.insert('Golf elsewhere', category='World', feed=3)
         self.raw.execute("UPDATE preferences SET selected_categories = '[\"Sports\"]', focused_interests = %s",
@@ -244,7 +246,10 @@ class FeedQueryPostgresTests(unittest.TestCase):
                 self.assertEqual(200, result.status_code)
                 self.assertEqual([golf], [row['id'] for row in result.json()])
                 self.assertEqual(set(articles.ArticleListItem.model_fields), set(result.json()[0]))
-                self.assertEqual([{'kind': 'topic', 'label': 'Golf', 'parent': None}], result.json()[0]['subcategory_tags'])
+                self.assertEqual([
+                    {'kind': 'topic', 'label': 'Golf', 'parent': None},
+                    {'kind': 'country', 'label': 'Canada', 'parent': None},
+                ], result.json()[0]['subcategory_tags'])
             self.assertEqual(['Source B'], self.client.get('/api/publishers').json())
             self.client.post(f'/api/articles/{golf}/read')
             self.client.post(f'/api/articles/{golf}/original-opened')
@@ -266,3 +271,32 @@ class FeedQueryPostgresTests(unittest.TestCase):
             self.raw.execute('UPDATE feeds SET enabled = 0 WHERE id = 2')
             self.raw.commit()
             self.assertEqual(['Source C'], self.client.get('/api/publishers').json())
+
+    def test_shared_page_cache_keeps_account_read_markers_separate(self):
+        article_id = self.insert('Shared article', status='done')
+        for account_id in ('a', 'b'):
+            self.raw.execute("INSERT INTO accounts (id, issuer, subject, created_at) VALUES (%s, 'fixture', %s, %s)",
+                             (account_id, account_id, NOW.isoformat()))
+        self.raw.execute("UPDATE articles SET read_at = 'legacy-read' WHERE id = %s", (article_id,))
+        self.raw.commit()
+
+        def resolve_account(authorization: str = Header()):
+            return Account(authorization, f'{authorization}@example.test')
+
+        with (
+            patch.dict(app.dependency_overrides, {articles.require_account: resolve_account}),
+            patch.object(feed_cache.config, 'DATABASE_URL', 'isolated-postgres-feed-cache'),
+            patch.object(articles, 'select_articles', wraps=select_articles) as load_page,
+        ):
+            params = {'category': 'Tech', 'sort': 'briefing'}
+            first = self.client.get('/api/articles', params=params, headers={'Authorization': 'a'})
+            self.assertIsNone(first.json()[0]['read_at'])
+            for suffix in ('read', 'original-opened'):
+                response = self.client.post(f'/api/articles/{article_id}/{suffix}', headers={'Authorization': 'a'})
+                self.assertEqual(200, response.status_code)
+            second = self.client.get('/api/articles', params=params, headers={'Authorization': 'b'}).json()[0]
+            updated = self.client.get('/api/articles', params=params, headers={'Authorization': 'a'}).json()[0]
+            for field in ('read_at', 'original_opened_at'):
+                self.assertIsNone(second[field])
+                self.assertTrue(updated[field])
+            load_page.assert_called_once()

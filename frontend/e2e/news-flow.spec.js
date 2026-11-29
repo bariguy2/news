@@ -370,7 +370,7 @@ for (const selection of interestCases) {
     expect(rows.map((row) => row.title)).toEqual([selection.title])
     expect(rows[0]).not.toHaveProperty('raw_excerpt')
     expect(rows[0].subcategory_tags).toContainEqual({ kind: 'topic', label: selection.topic, parent: null })
-    await expect(page.getByRole('list', { name: 'Article topics and teams' }).getByText(selection.topic, { exact: true })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Article tags' }).getByText(selection.topic, { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.locator('.story-list h2')).toHaveText([selection.title])
     expect((await (await page.request.get(`${backendURL}/api/preferences`)).json()).focused_interests).toEqual(focused)

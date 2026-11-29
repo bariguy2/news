@@ -216,14 +216,47 @@ h1 {
 .interest-chip.selected { background: var(--forest); color: white; border-color: var(--forest); }
 .interest-chip:hover { border-color: var(--forest); }
 .interest-chip:has(input:focus-visible) { outline: 3px solid rgb(184 71 43 / 35%); outline-offset: 2px; }
+.custom-topic-slot, .custom-topic { min-width: 0; max-width: 100%; }
+.custom-topic { position: relative; display: flex; }
+.custom-topic-label, .custom-topic-input { padding-inline-end: 2.75rem; cursor: default; }
+.custom-topic-input {
+  width: 12rem;
+  min-width: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: text;
+}
+.custom-topic-input::placeholder { color: var(--muted); }
+.custom-topic-action {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0.375rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--forest);
+  cursor: pointer;
+}
+.custom-topic-action.is-removing { background: #f9e4dc; color: var(--accent-dark); border-color: #edc4b6; }
+.custom-topic-plus { justify-content: center; width: 2.75rem; padding: 0; color: var(--forest); }
+.custom-topic-plus svg, .custom-topic-action svg { width: 1rem; height: 1rem; }
+.custom-topic-input:focus-visible, .custom-topic-plus:focus-visible, .custom-topic-action:focus-visible {
+  outline: 3px solid rgb(184 71 43 / 35%);
+  outline-offset: 2px;
+}
+.form-error.custom-topic-error { margin: 0.5rem 0 0; font-size: 0.85rem; }
 .sport-teams { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; }
-.custom-team { margin-top: 1rem; }
-.custom-team > label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; }
-.custom-team-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.custom-team-controls input { flex: 1 1 10rem; min-width: 0; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.65rem; background: white; color: var(--ink); }
-.custom-team-controls input:focus-visible { outline: 3px solid rgb(184 71 43 / 35%); outline-offset: 2px; }
-.custom-team .form-error { margin: 0.5rem 0 0; font-size: 0.85rem; }
-.interest-help { color: var(--muted); line-height: 1.6; }
+.custom-interest { margin-top: 1rem; }
+.custom-interest > label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; }
+.custom-interest-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.custom-interest-controls input { flex: 1 1 10rem; min-width: 0; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.65rem; background: white; color: var(--ink); }
+.custom-interest-controls input:focus-visible { outline: 3px solid rgb(184 71 43 / 35%); outline-offset: 2px; }
+.custom-interest .form-error { margin: 0.5rem 0 0; font-size: 0.85rem; }
 
 .style-settings { margin: 2rem 0; padding: 0; border: 0; min-width: 0; }
 .style-group { margin: 0 0 1.5rem; padding: 0; border: 0; min-width: 0; }
@@ -444,6 +477,18 @@ h1 {
 }
 
 .article-tag-label { min-width: 0; overflow-wrap: anywhere; }
+.article-tag-country { --tag-accent: var(--accent-dark); }
+@font-face {
+  font-family: 'Article Country Flags';
+  src: url('/fonts/TwemojiCountryFlags.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+1F1E6-1F1FF;
+}
+.country-flag {
+  flex: 0 0 1.25rem;
+  text-align: center;
+  font: 1rem/1 'Article Country Flags', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
 .article-tag-team { padding: 0.2rem 0.6rem 0.2rem 0.25rem; }
 .team-mark {
   display: inline-flex;
@@ -687,6 +732,23 @@ h1 {
 .story-bookmark:hover,
 .story-bookmark[aria-pressed="true"] { background: #edf2ed; }
 .story-bookmark:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.story-bookmark:disabled { opacity: 0.5; cursor: wait; }
+.auth-page { max-width: 34rem; margin-inline: auto; }
+.auth-form { display: grid; gap: 1rem; }
+.auth-password { display: grid; gap: 0.4rem; }
+.auth-form label { display: grid; gap: 0.4rem; font-weight: 650; }
+.auth-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.auth-actions, .profile-account { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.profile-import { margin-top: 1.25rem; }
 .story-bookmark-hint {
   position: absolute;
   right: 0;

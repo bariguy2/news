@@ -1,16 +1,39 @@
 import { activityHeaders } from './activity.js'
+import { authClient } from './auth.js'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
 
 
 export async function apiFetch(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, options)
+  const headers = new Headers(options.headers)
+  if (authClient) {
+    const { data, error } = await authClient.auth.getSession()
+    if (error || !data.session) throw new Error('Sign in to continue')
+    headers.set('Authorization', `Bearer ${data.session.access_token}`)
+  }
+  const response = await fetch(`${API_BASE}${path}`, { ...options, headers })
 
   if (!response.ok) {
+    if (response.status === 401 && authClient) {
+      await authClient.auth.signOut({ scope: 'local' })
+    }
     throw new Error(`API request failed with status ${response.status}`)
   }
 
   return response.json()
+}
+
+export function getBookmarks() {
+  return apiFetch('/api/bookmarks')
+}
+
+export function saveBookmark({ url, title, source }) {
+  return apiFetch('/api/bookmarks', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, title, source }) })
+}
+
+export function removeBookmark(url) {
+  return apiFetch('/api/bookmarks?' + new URLSearchParams({ url }), { method: 'DELETE' })
 }
 
 

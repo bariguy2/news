@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getArticle, markArticleRead, markOriginalOpened } from '../api.js'
 import Detail from './Detail.jsx'
 
-vi.mock('../api.js', () => ({ getArticle: vi.fn(), markArticleRead: vi.fn(), markOriginalOpened: vi.fn() }))
+vi.mock('../api.js', () => ({ getArticle: vi.fn(), markArticleRead: vi.fn(), markOriginalOpened: vi.fn(),
+  getBookmarks: vi.fn(async () => []), saveBookmark: vi.fn(), removeBookmark: vi.fn() }))
 
 const article = { id: 1, title: 'A readable story', source: 'Source', category: 'Tech',
   url: 'https://example.com/story', published_at: null, summary_facts: 'Facts remain visible.',
@@ -78,7 +79,23 @@ describe('reading article summaries', () => {
     expect(await screen.findByText('Toronto Raptors')).toBeVisible()
     expect(screen.getByText('Basketball')).toBeVisible()
     expect(screen.getByText('Sports')).toBeVisible()
-    expect(screen.getByRole('list', { name: 'Article topics and teams' })).toBeVisible()
+    expect(screen.getByRole('list', { name: 'Article tags' })).toBeVisible()
+  })
+
+  it('keeps Summary read while saving an original open fails and is retried', async () => {
+    markOriginalOpened.mockRejectedValueOnce(new Error('Offline'))
+    renderDetail()
+    await screen.findByText('Summary read', { exact: true })
+    fireEvent.click(screen.getByRole('link', { name: /Read full article/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save original-open status')
+    expect(screen.queryByText('Original opened', { exact: true })).not.toBeInTheDocument()
+    expect(screen.getByText('Summary read', { exact: true })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry saving original-open status' }))
+    expect(await screen.findByText('Original opened', { exact: true })).toBeVisible()
+    expect(screen.getByText('Summary read', { exact: true })).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(markArticleRead).toHaveBeenCalledExactlyOnceWith('1')
+    expect(markOriginalOpened).toHaveBeenCalledTimes(2)
   })
 
   it('types an unread summary once, continues after saving read status, and skips typing on return', async () => {
@@ -93,6 +110,8 @@ describe('reading article summaries', () => {
     expect(visible[0].textContent).toBe('')
     expect(visible[1].textContent).toBe('')
     expect(screen.getByText('Summary read', { exact: true })).toBeVisible()
+    expect(screen.getByText('Original opened', { exact: true })).toBeVisible()
+    expect(markOriginalOpened).not.toHaveBeenCalled()
     expect(screen.getByRole('link', { name: /Read full article/ })).toBeVisible()
     await act(async () => { await vi.advanceTimersByTimeAsync(120) })
     expect(visible[0].textContent.length).toBeGreaterThan(0)

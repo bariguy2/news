@@ -450,6 +450,24 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(404, self.client.post('/api/articles/999999/original-opened').status_code)
             run_summaries.assert_not_called()
 
+    def test_original_open_preserves_summary_timestamp_output_and_other_articles(self) -> None:
+        article_id = self.insert_article('both-read', category='Tech', published_at=None)
+        untouched_id = self.insert_article('neither-read', category='Tech', published_at=None)
+        self.client.post(f'/api/articles/{article_id}/read')
+        before = self.client.get(f'/api/articles/{article_id}').json()
+        response = self.client.post(f'/api/articles/{article_id}/original-opened')
+        self.assertEqual(200, response.status_code)
+        after = self.client.get(f'/api/articles/{article_id}').json()
+        self.assertEqual(response.json()['original_opened_at'], after['original_opened_at'])
+        self.assertIsNone(before['original_opened_at'])
+        self.assertEqual(
+            {key: value for key, value in before.items() if key != 'original_opened_at'},
+            {key: value for key, value in after.items() if key != 'original_opened_at'},
+        )
+        untouched = self.client.get(f'/api/articles/{untouched_id}').json()
+        self.assertIsNone(untouched['read_at'])
+        self.assertIsNone(untouched['original_opened_at'])
+
     def test_article_progress_endpoint_preserves_privacy_and_authoritative_status(self) -> None:
         import app.summary_progress as progress_module
         pending_id = self.insert_article('progress', category='Tech', published_at=None, status='pending')
@@ -736,6 +754,8 @@ class ApiTests(unittest.TestCase):
 
     def test_list_and_detail_expose_source_based_subcategory_tags_without_source_text(self):
         article_id = self.insert_article('Raptors-beat-Celtics', category='Sports', published_at=None)
+        with db.get_conn() as conn:
+            conn.execute('UPDATE articles SET raw_excerpt = ? WHERE id = ?', ('The teams played in Canada.', article_id))
         self.save_interests({'Sports': {'topics': ['Basketball'], 'teams': {'Basketball': ['Toronto Raptors']}}})
         listing = self.client.get('/api/articles?category=Sports').json()[0]
         detail = self.client.get(f'/api/articles/{article_id}').json()
@@ -743,6 +763,7 @@ class ApiTests(unittest.TestCase):
             {'kind': 'topic', 'label': 'Basketball', 'parent': None},
             {'kind': 'team', 'label': 'Toronto Raptors', 'parent': 'Basketball'},
             {'kind': 'team', 'label': 'Boston Celtics', 'parent': 'Basketball'},
+            {'kind': 'country', 'label': 'Canada', 'parent': None},
         ]
         self.assertEqual(expected, listing['subcategory_tags'])
         self.assertEqual(expected, detail['subcategory_tags'])

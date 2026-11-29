@@ -186,6 +186,10 @@ an immediate pipeline refresh:
 ./scripts/reset-feed.sh
 ```
 
+With account authentication enabled, account preferences, reading history and
+bookmarks are retained. Collection resumes for saved account categories after
+restart. The onboarding reset applies to the legacy single-user preferences.
+
 This is a destructive full-feed reset of the **configured database**, including
 Supabase when `DATABASE_URL` is set. It uses the same `backend/.env` and exported
 variable precedence as the launcher. Every article is deleted and current
@@ -240,6 +244,11 @@ Open [http://localhost:5173](http://localhost:5173). The frontend reads
 Onboarding has three steps. Choose broad categories, then optionally choose more
 focused topics: business industries, sports and teams, technology subjects,
 world regions, or science topics. Finally, choose how AI summaries should read.
+Use the **+** at the end of a category's topic chips to add your own topic,
+such as `Semiconductors` under Business. Type in the input chip and press Enter
+or move focus away to keep the tag. Use the pencil to edit it, the **×** to
+remove it, or Escape to cancel an edit. Each category allows up to 20 selected
+topics, including presets.
 Team choices include a short starting list and an **Add team** field.
 **Back to categories** and **Back to topics** preserve current choices;
 removing a category clears its details, and removing a sport clears its teams.
@@ -257,7 +266,7 @@ starts a fresh selection; there is no saved draft.
 Matching uses whole words/phrases and explicit aliases in headlines and RSS
 descriptions, including common team nicknames. It is a conservative text matcher,
 not semantic classification: stories can be missed when the source does not name
-the selected interest or a known alias. Custom teams match their full saved name;
+the selected interest or a known alias. Custom tags and teams match their full saved phrase;
 reports mentioning a selected team and its opponent can appear. Selecting a
 region matches the places named in the report, not the publisher's location.
 The filter runs before ranking and the result limit in all four sort modes,
@@ -270,8 +279,11 @@ this state instead of filling it with unrelated news.
 
 Article cards and summary headers retain the main category badge and now show
 detected subcategory tags, such as **Basketball**, **Toronto Raptors**, or
-**Cybersecurity**. They describe matches in the headline/RSS description, not
-just the reader's selections: a Raptors–Celtics report can show both teams.
+**Cybersecurity**. Country tags such as **Canada**, **Japan**, and **United States**
+can appear in every category when a supported country name or alias is mentioned.
+Country names are preceded by flag emoji rendered with a [local flag font](frontend/public/fonts/README.md).
+These badges describe the headline and visible RSS description. A Raptors–Celtics
+report can show both teams.
 Catalog tags work in broad category feeds too. The same matcher limitations
 apply, so unrecognized wording can leave an article with only its main category.
 
@@ -287,11 +299,12 @@ outside the current implementation.
 
 Article list/detail responses add `subcategory_tags`, an array such as
 `[{ "kind": "team", "label": "Toronto Raptors", "parent": "Basketball" }]`.
-Kind is `topic` or `team`. The parent identifies a team's sport; ordinary topics
-have a null parent. These
-are text metadata for any REST client; frontend presentation supplies the local
-logos/colors. Source descriptions, extracted text, and partial summaries remain
-private. Tags are computed on request without a schema migration or AI call.
+Kind is `topic`, `team`, or `country`. The parent identifies a team's sport.
+Topic and country tags have a null parent. Country tags use a curated set of
+names and aliases as display labels. They do not affect filtering or ranking.
+The API returns text labels, and the frontend supplies the local logos and colors.
+Source descriptions, extracted text, and partial summaries remain private.
+Tags are computed on request without a schema migration or AI call.
 
 `GET` and `POST /api/preferences` now include optional `focused_interests`, a
 map from selected category to `{ "topics": [...], "teams": { "Basketball":
@@ -922,6 +935,54 @@ References: [Codex MCP registration](https://developers.openai.com/learn/docs-mc
 and [Supabase plugin and included skills](https://github.com/supabase-community/supabase-plugin).
 The plugin's upstream instructions also describe bundled MCP registration;
 this helper preserves the explicit registration that worked in this environment.
+
+## Account sign-in and database bookmarks
+
+For accounts, set these backend-only settings in `backend/.env`.
+
+```dotenv
+AUTH_MODE=supabase
+SUPABASE_AUTH_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
+```
+
+Set matching public settings in `frontend/.env`, then restart both dev servers.
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
+```
+
+Supabase Authentication must allow email/password sign-in. Add
+`http://localhost:5173` and `http://localhost:5173/reset-password` to
+Authentication → URL Configuration → Redirect URLs. Email confirmation stays
+enabled. Configure an SMTP provider in Supabase before opening registration to
+consumers. The built-in email service has delivery restrictions and rate limits.
+
+Supabase Auth owns credentials and sessions. FastAPI verifies bearer access
+tokens through the Auth user endpoint and maps the provider identity to an
+application-owned account UUID. Every account starts with fresh preferences and
+read status. Existing single-user rows are retained separately.
+The app uses the same REST API and private database schema for personal data.
+Changing the article database can leave Auth running on the original project.
+A future Auth migration can remap issuer/subject to the same account IDs.
+Keep the original Auth project active until a separate authentication migration.
+
+Accounts own `account_preferences`, `account_article_state` and `bookmarks`.
+Bookmarks retain title, publisher, URL and save time independently of article
+retention. Profile offers an explicit browser-bookmark import. Successful writes
+are idempotent, and a failed import retains the browser copy for retry.
+The feed reset command retains account preferences, personal state and bookmarks.
+Collection uses the union of account category choices. New summaries use the
+first requesting account's style snapshot and completed summaries remain shared.
+
+With authentication settings omitted, `AUTH_MODE=local` retains the original
+single-user development API and a shared database bookmark list.
+Use `AUTH_MODE=supabase` for account access. Missing provider settings in that
+mode prevent startup. The frontend requires both public Auth settings to show
+sign-in. Never use a secret or service-role key in frontend settings.
+Unit tests and Chrome fixtures use isolated local configuration or mocked Auth,
+with dedicated regressions for two-account isolation and rejected credentials.
 
 ## Verify
 

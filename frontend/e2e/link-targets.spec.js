@@ -11,6 +11,20 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
     { ...detail, id: 9902, title: 'Choose an article', url: 'https://example.com/choose', summary_status: 'unrequested' },
     { ...detail, id: 9903, title: 'Retry an article', summary_status: 'failed' },
   ]
+  const bookmarks = new Map()
+  await page.route((url) => url.pathname === '/api/bookmarks', async (route) => {
+    const request = route.request()
+    if (request.method() === 'PUT') {
+      const saved = { ...request.postDataJSON(), saved_at: '2026-11-04T12:00:00Z' }
+      bookmarks.set(saved.url, saved)
+      await route.fulfill({ json: saved })
+    } else if (request.method() === 'DELETE') {
+      bookmarks.delete(new URL(request.url()).searchParams.get('url'))
+      await route.fulfill({ json: { status: 'removed' } })
+    } else {
+      await route.fulfill({ json: [...bookmarks.values()] })
+    }
+  })
   await page.route('**/api/preferences', (route) => route.fulfill({ json: {
     onboarded: true, selected_categories: ['Tech', 'World', 'Sports', 'Business', 'Science'],
   } }))

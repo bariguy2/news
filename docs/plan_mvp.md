@@ -115,10 +115,19 @@ polling strategy, and infrastructure still need implementation designs.
 
 ## Current repository baseline — implemented, not the complete product
 
-The running app remains local and single-user, with 18 reviewed RSS feeds and
+The November 4 account extension adds optional Supabase Auth and database-owned
+bookmarks, preferences and read status under application-owned user IDs.
+The original shared rows remain for local development mode. Phase 3 now has
+implementation in progress with account-isolation regressions awaiting CI and
+user verification of the email sign-in flows. Collection uses the union of
+account categories. New summaries use the requesting account's style snapshot
+and published summaries stay shared. The later deployment, event-group and
+native-mobile phases remain open. Current operating instructions are in README.
+
+The original local mode remains single-user, with 18 reviewed RSS feeds and
 shared preferences, read state, and published summaries across clients using the
-same database. There are no accounts, hosted always-available service, mobile app,
-event groups, or source tabs. An independent collector checks due feeds every ten
+same database. Hosting, native mobile, event groups, and source tabs remain open.
+An independent collector checks due feeds every ten
 seconds and normally polls healthy sources every two minutes plus jitter. This
 supports the five-minute target but does not establish it in live operation.
 

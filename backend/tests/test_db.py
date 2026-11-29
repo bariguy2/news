@@ -65,7 +65,8 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual({"feeds", "articles", "preferences", "summary_versions", "ai_budgets", "ai_attempts",
                           "feed_fetch_state", "feed_fetch_runs", "article_discoveries", "dashboard_workers",
                           "dashboard_requests", "dashboard_events", "dashboard_totals", "dashboard_actions",
-                          "activity_sessions", "activity_views", "activity_events"}, tables)
+                          "activity_sessions", "activity_views", "activity_events", "accounts",
+                          "account_preferences", "account_article_state", "bookmarks"}, tables)
         self.assertIn("idx_articles_published", indexes)
         self.assertIn("idx_articles_category", indexes)
         self.assertEqual(len(db.STARTER_FEEDS), len(feeds))
@@ -100,16 +101,20 @@ class DatabaseTests(unittest.TestCase):
     def test_existing_database_migrates_without_losing_articles_or_read_status(self) -> None:
         self.db_path.parent.mkdir(parents=True)
         with sqlite3.connect(self.db_path, factory=db.ClosingConnection) as conn:
-            conn.executescript(db.SCHEMA_PATH.read_text().replace(
-                "summary_status TEXT NOT NULL DEFAULT 'pending',", "summary_status TEXT NOT NULL DEFAULT 'pending'"
-            ).replace('    original_opened_at TEXT,\n', '').replace('    read_at TEXT\n', '')
-                .replace('    summary_requested_at TEXT,\n', '').replace('    summary_request_id TEXT,\n', ''))
+            conn.executescript(db.SCHEMA_PATH.read_text(encoding="utf-8"))
+            for column in ('read_at', 'original_opened_at', 'summary_requested_at',
+                           'summary_request_id', 'requested_summary_style'):
+                conn.execute(f'ALTER TABLE articles DROP COLUMN {column}')
             conn.execute("INSERT INTO feeds (id, name, url, category) VALUES (99, 'Legacy', 'https://example.com/feed', 'Tech')")
             conn.execute("INSERT INTO articles (feed_id, url, title, source, category, fetched_at) VALUES (99, 'https://example.com/legacy', 'Legacy', 'Source', 'Tech', 'now')")
         db.init_db()
         with db.get_conn() as conn:
-            self.assertIsNone(conn.execute("SELECT read_at FROM articles").fetchone()[0])
-            self.assertEqual((None, None), tuple(conn.execute('SELECT summary_requested_at, summary_request_id FROM articles').fetchone()))
+            migrated = conn.execute("""
+                SELECT read_at, original_opened_at, summary_requested_at,
+                       summary_request_id, requested_summary_style
+                FROM articles
+            """).fetchone()
+            self.assertEqual((None, None, None, None, None), tuple(migrated))
             conn.execute("UPDATE articles SET read_at = '2026-10-09T12:00:00+00:00'")
         db.init_db()
         with db.get_conn() as conn:
@@ -336,7 +341,7 @@ class PostgresDatabaseTests(unittest.TestCase):
         self.assertTrue(any("CREATE TABLE IF NOT EXISTS news.articles" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS read_at" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS original_opened_at" in query for query in queries))
-        self.assertEqual(17, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
+        self.assertEqual(21, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS focused_interests" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS summary_style" in query for query in queries))
         self.assertEqual(len(db.STARTER_FEEDS), sum("INSERT INTO feeds" in query for query in queries))

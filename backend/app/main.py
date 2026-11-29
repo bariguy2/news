@@ -15,6 +15,7 @@ from app.routes.articles import router as articles_router
 from app.routes.preferences import router as preferences_router
 from app.routes.operator import router as operator_router
 from app.activity import router as activity_router
+from app.routes.bookmarks import router as bookmarks_router
 from app.scheduler import create_scheduler, stop_summary_dispatch
 from app.telemetry import RequestLoggingMiddleware, event, timed
 
@@ -67,3 +68,4 @@ app.include_router(articles_router)
 app.include_router(preferences_router)
 app.include_router(operator_router)
 app.include_router(activity_router)
+app.include_router(bookmarks_router)

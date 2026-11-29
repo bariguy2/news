@@ -70,6 +70,30 @@ class InterestTests(unittest.TestCase):
             {'kind': 'team', 'label': 'Boston Celtics', 'parent': 'Basketball'},
         ], subcategory_tags(article))
 
+    def test_country_badges_use_visible_names_and_aliases_across_categories(self):
+        for category, headline, excerpt, countries in (
+            ('Business', 'Canada and Japan announce trade talks', '<p>Japan responds.</p>', ['Canada', 'Japan']),
+            ('Tech', 'US chipmakers announce a deal', '<p>The announcement was made in Taiwan.</p>', ['United States', 'Taiwan']),
+            ('Tech', 'U.S. chipmakers announce a deal', '<p>United States officials respond.</p>', ['United States']),
+            ('World', 'Aid arrives in South Sudan', 'The UK pledged support.', ['South Sudan', 'United Kingdom']),
+            ('Science', 'Researchers tell us more', '<a href="/france">Read more</a><script>Japan</script>', []),
+            ('Sports', 'Jordan wins after a late comeback', '<style>Canada</style>', []),
+        ):
+            with self.subTest(category=category):
+                article = {'category': category, 'title': headline, 'raw_excerpt': excerpt,
+                           'source': 'Germany News', 'summary_facts': 'Australia announced a response.'}
+                tags = subcategory_tags(article)
+                self.assertCountEqual(
+                    [{'kind': 'country', 'label': country, 'parent': None} for country in countries],
+                    [tag for tag in tags if tag['kind'] == 'country'],
+                )
+
+    def test_saved_country_topic_and_country_badge_do_not_duplicate_each_other(self):
+        article = {'category': 'Business', 'title': 'Canada announces new tariffs', 'raw_excerpt': ''}
+        interests = {'Business': {'topics': ['canada']}}
+        self.assertEqual([{'kind': 'country', 'label': 'Canada', 'parent': None}],
+                         subcategory_tags(article, interests))
+
     def test_badges_use_source_mentions_not_selected_interests_or_generated_text(self):
         interests = {'Sports': {'topics': ['Basketball'], 'teams': {'Basketball': ['Toronto Raptors']}}}
         article = {'category': 'Sports', 'title': 'Wimbledon opens', 'raw_excerpt': '', 'summary_facts': 'Toronto Raptors'}

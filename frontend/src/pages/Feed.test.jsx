@@ -6,6 +6,9 @@ import Feed, { EMPTY_FEED_POLL_MS, POPULATED_FEED_POLL_MS } from './Feed.jsx'
 
 
 vi.mock('../api.js', () => ({
+  getBookmarks: vi.fn(async () => []),
+  saveBookmark: vi.fn(),
+  removeBookmark: vi.fn(),
   getArticles: vi.fn(),
   getCollectionStatus: vi.fn(),
   getPublishers: vi.fn(),
@@ -295,7 +298,7 @@ describe('feed polling', () => {
     await act(async () => {})
     expect(screen.getAllByText('Toronto Raptors')).toHaveLength(2)
     expect(screen.getAllByText('Basketball')).toHaveLength(2)
-    expect(screen.getAllByRole('list', { name: 'Article topics and teams' })).toHaveLength(2)
+    expect(screen.getAllByRole('list', { name: 'Article tags' })).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'Open summary: Raptors story 1' })).toHaveAttribute('href', '/article/2')
   })
 
@@ -425,6 +428,28 @@ describe('feed polling', () => {
     expect(screen.getByText('Original opened', { exact: true })).toBeVisible()
     expect(screen.queryByText('Summary read', { exact: true })).not.toBeInTheDocument()
     expect(source.closest('.story-card')).not.toHaveClass('story-card-read')
+  })
+
+  it.each([
+    { label: 'neither opened', read: false, original: false },
+    { label: 'summary only', read: true, original: false },
+    { label: 'original only', read: false, original: true },
+    { label: 'both opened', read: true, original: true },
+  ])('renders independent badges for $label without writing either status', async ({ read, original }) => {
+    const article = { id: 35, title: 'Independent indicators', source: 'Source', category: 'Tech',
+      published_at: null, url: 'https://example.com/indicators', summary_status: 'done',
+      read_at: read ? '2026-10-27T12:00:00Z' : null,
+      original_opened_at: original ? '2026-10-27T12:01:00Z' : null }
+    getArticles.mockReset().mockResolvedValue([article])
+    render(<MemoryRouter><Feed /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.queryAllByText('Summary read', { exact: true })).toHaveLength(read ? 1 : 0)
+    expect(screen.queryAllByText('Original opened', { exact: true })).toHaveLength(original ? 1 : 0)
+    const card = screen.getByRole('link', { name: 'Open summary: Independent indicators' })
+    expect(card.classList.contains('story-card-read')).toBe(read)
+    expect(markArticleRead).not.toHaveBeenCalled()
+    expect(markOriginalOpened).not.toHaveBeenCalled()
+    expect(requestSummary).not.toHaveBeenCalled()
   })
 
   it('shows Summary read only for completed summaries, even with legacy read timestamps', async () => {

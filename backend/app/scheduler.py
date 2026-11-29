@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
+from app import config
 from app.config import (
     AUTO_SUMMARY_LIMIT,
     COLLECTION_MODE,
@@ -57,6 +58,9 @@ def _utc_now() -> datetime:
 
 
 def _selected_categories(conn: DatabaseConnection) -> list[str]:
+    if config.AUTH_MODE == "supabase":
+        from app.ingest.storage import selected_categories
+        return selected_categories(conn)
     row = conn.execute(
         "SELECT selected_categories FROM preferences WHERE id = 1"
     ).fetchone()
@@ -83,6 +87,8 @@ def _selected_categories(conn: DatabaseConnection) -> list[str]:
 
 
 def _summary_style(conn: DatabaseConnection) -> SummaryStyle:
+    if config.AUTH_MODE == "supabase":
+        return SummaryStyle()
     row = conn.execute('SELECT summary_style FROM preferences WHERE id = 1').fetchone()
     return _parse_summary_style(row['summary_style'] if row else None)
 
@@ -178,13 +184,16 @@ def _submit_article(
     article: dict[str, object] | sqlite3.Row,
     style: SummaryStyle,
 ) -> Future[ArticleResult]:
+    article = dict(article)
+    if article.get("requested_summary_style"):
+        style = _parse_summary_style(article["requested_summary_style"])
     operation_id = uuid4().hex
     # Explicitly copy into the executor; ContextVars alone do not cross threads.
     # Article identity connects separate requests and restart attempts; operation
     # identity is new for each processing attempt.
     with log_context(article_id=article['id'], operation_id=operation_id, request_id=None):
         context = copy_context()
-    future = executor.submit(context.run, _process_article, dict(article), style)
+    future = executor.submit(context.run, _process_article, article, style)
     future.news_operation_id = operation_id
     return future
 
@@ -246,7 +255,7 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
         category_filter = f"AND category IN ({placeholders})" if fetch_feeds else ""
         pending_articles = conn.execute(
             f"""
-            SELECT a.id, a.url, a.raw_excerpt, p.summary_style
+            SELECT a.id, a.url, a.raw_excerpt, a.requested_summary_style, p.summary_style
             FROM articles a LEFT JOIN preferences p ON p.id = 1
             WHERE a.summary_status = 'pending'
               {category_filter}
@@ -258,7 +267,7 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
         if not pending_articles and not fetch_feeds:
             return
         if not fetch_feeds:
-            style = _parse_summary_style(pending_articles[0]['summary_style'])
+            style = _parse_summary_style(pending_articles[0]['summary_style']) if config.AUTH_MODE == 'local' else SummaryStyle()
 
         conn.commit()
 
