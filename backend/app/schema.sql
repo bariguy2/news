@@ -39,6 +39,12 @@ CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC)
 CREATE INDEX IF NOT EXISTS idx_articles_published_day ON articles(SUBSTR(published_at, 1, 10));
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category);
 
+CREATE TABLE IF NOT EXISTS local_article_state (
+    article_url TEXT PRIMARY KEY,
+    read_at TEXT,
+    original_opened_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS archive_fetches (
     day TEXT NOT NULL,
     feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,

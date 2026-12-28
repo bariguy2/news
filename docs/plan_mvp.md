@@ -155,10 +155,12 @@ These expose operation outcomes and known timings; they do not establish live
 availability, queue latency or the five-minute source-to-feed target. Acceptance
 for this addition remains tracked in AGENTS Current status.
 
-The calendar lets readers request missing headlines for one of the previous 30
-UTC dates. The pilot checks TechCrunch and NASA on demand and reuses saved
-results across readers, subject to each reader's filters. Expanded archive
-coverage and longer storage remain future decisions.
+The calendar keeps dated stories for today and the previous 30 UTC dates.
+Selecting a past date automatically checks eligible TechCrunch and NASA archives.
+Reading filters and daily counts treat either open as read. Independent timestamps
+survive expiration by URL. The recent briefing remains 48 hours. The retained
+rows still include extracted text when available for development comparisons.
+CI verification is pending. Expanded publisher coverage remains future work.
 
 The current data path is:
 
@@ -214,7 +216,7 @@ so headline delivery does not wait for a slow source or summary batch.
 
 The implemented collector and summary coordinator now run independently;
 continue validating their isolation and resource bounds under representative load. Retain durable summary requests and accounting. Reassess
-the 48-hour deletion window for breaking-story updates, grouped reports, and
+the 30-day calendar window for breaking-story updates, grouped reports, and
 cross-device article links; do not silently change retention or drop history.
 
 Acceptance: measure source-to-feed delay against the five-minute target, report

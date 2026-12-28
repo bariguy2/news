@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getArticles, getCollectionStatus, getPreferences, getPublishers, requestSummary, markArticleRead, markOriginalOpened, getArticleProgress } from '../api.js'
+import { getArchiveStatus, requestArchive, getArticles, getCollectionStatus, getPreferences, getPublishers, requestSummary, markArticleRead, markOriginalOpened, getArticleProgress } from '../api.js'
 import Feed, { EMPTY_FEED_POLL_MS, POPULATED_FEED_POLL_MS } from './Feed.jsx'
 
 
 vi.mock('../api.js', () => ({
+  requestArchive: vi.fn(),
+  getCalendarProgress: vi.fn(async () => ({})),
+  getArchiveStatus: vi.fn(async () => ({ state: 'unavailable', sources: [], can_fetch: false })),
   getBookmarks: vi.fn(async () => []),
   saveBookmark: vi.fn(),
   removeBookmark: vi.fn(),
@@ -280,11 +283,52 @@ describe('feed polling', () => {
     expect(getArticles).toHaveBeenCalledTimes(1)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Apply filters' })) })
     expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '', { publisher: 'BBC Sport', publishedOn: '2026-11-01', sort: 'oldest' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
     expect(screen.getByRole('heading', { name: 'No matching stories' })).toBeVisible()
     expect(getCollectionStatus).toHaveBeenCalledTimes(1)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Clear filters' })) })
     expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '', { publisher: '', publishedOn: '', sort: 'briefing' })
     expect(sortSelect).toHaveDisplayValue('Sort By')
+  })
+
+  it('automatically checks only the settled date and retries a failed archive on demand', async () => {
+    vi.setSystemTime(new Date('2026-11-04T12:00:00Z'))
+    const day = '2026-11-01'
+    getArticles.mockReset().mockResolvedValue([])
+    const ready = { state: 'ready', sources: ['TechCrunch'], can_fetch: true }
+    getArchiveStatus.mockResolvedValueOnce(ready).mockResolvedValueOnce(ready)
+    requestArchive.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+      state: 'checked', sources: ['TechCrunch'], can_fetch: false,
+    })
+    const savedView = { current: { search: '', calendarOpen: true,
+      filters: { publishedOn: day, publisher: '', sort: 'briefing' } } }
+    render(<MemoryRouter><Feed savedView={savedView} /></MemoryRouter>)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Monday, November 2, 2026' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(requestArchive).toHaveBeenCalledExactlyOnceWith('2026-11-02', '')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry archive fetch' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    expect(requestArchive).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('button', { name: 'Retry archive fetch' })).toBeNull()
+  })
+
+  it('removes a confirmed original open from Unread even when a poll is stale', async () => {
+    const day = '2026-11-01'
+    const article = { id: 91, title: 'Stored story', source: 'TechCrunch', category: 'Tech',
+      summary_status: 'unrequested', url: 'https://example.com/stored', published_at: day + 'T00:00:00Z' }
+    getArticles.mockReset().mockResolvedValue([article])
+    const savedView = { current: { search: '', calendarOpen: true,
+      filters: { publishedOn: day, publisher: '', sort: 'briefing' } } }
+    render(<MemoryRouter><Feed savedView={savedView} /></MemoryRouter>)
+    await act(async () => {})
+    expect(screen.getByText('Stored story')).toBeVisible()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Unread/ })) })
+    expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '', expect.objectContaining({
+      publishedOn: day, reading: 'unread',
+    }))
+    await act(async () => { fireEvent.click(screen.getByRole('link', { name: /Read original/ })) })
+    expect(screen.queryByText('Stored story')).not.toBeInTheDocument()
   })
 
   it('renders topic and team tags on both untouched and completed cards', async () => {

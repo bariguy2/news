@@ -38,6 +38,20 @@ class HostedPostgresTests(unittest.TestCase):
         self.enterContext(patch.object(usage, 'get_conn', connection))
         self.enterContext(patch.dict(os.environ, {'AI_MONTHLY_BUDGET_USD': '1'}))
 
+    def test_calendar_counts_use_saved_interests_and_local_opens(self):
+        from datetime import UTC, datetime
+        from app.routes import articles
+
+        now = datetime.now(UTC)
+        with db.get_conn() as conn:
+            conn.execute("""INSERT INTO preferences (id, selected_categories, onboarded, focused_interests)
+                VALUES (1, '["Tech"]', 1, '{"Tech":{"topics":["Fixture"],"teams":{}}}')""")
+            conn.execute('UPDATE articles SET published_at = ?', (now.isoformat(),))
+        with patch.object(articles, 'get_conn', db.get_conn):
+            articles.mark_original_opened(1, None)
+            result = articles.calendar_progress(None, None, None)
+            self.assertEqual((1, 1), (result[str(now.date())].total, result[str(now.date())].read))
+
     def test_reservation_settlement_and_rollback(self):
         config = Settings('groq', 'fixture', 'unused', 150, 600)
         attempt = usage.reserve(config, 'text', 'summary', 'test', 'hash')

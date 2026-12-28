@@ -129,6 +129,17 @@ def _record_discoveries(conn, feed, discoveries, seen_at):
         DO UPDATE SET last_seen_at = excluded.last_seen_at''', parameters)
 
 
+def restore_local_opens(conn, ids):
+    """Restore the two independent badges when a previously expired URL returns."""
+    for batch in batched(ids, ENTRY_BATCH_SIZE):
+        marks = ', '.join('?' for _ in batch)
+        conn.execute(f"""UPDATE articles SET (read_at, original_opened_at) = (
+            SELECT read_at, original_opened_at FROM local_article_state WHERE article_url = articles.url
+        ) WHERE id IN ({marks}) AND EXISTS (
+            SELECT 1 FROM local_article_state WHERE article_url = articles.url
+        )""", batch)
+
+
 def store_entries(conn, feed, entries, now, *, archive_day=None):
     counts = {'inserted': 0, 'duplicate': 0, 'rejected': 0, 'changed': 0}
     inserted_ids = []
@@ -180,6 +191,7 @@ def store_entries(conn, feed, entries, now, *, archive_day=None):
             conn.execute(f'''UPDATE articles SET archived_day = ?
                 WHERE id IN ({marks}) AND archived_day IS NULL AND SUBSTR(published_at, 1, 10) = ?''',
                 (archive_key, *article_ids, archive_key))
+    restore_local_opens(conn, inserted_ids)
     return inserted_ids, counts
 
 
@@ -265,6 +277,13 @@ def purge_articles(conn, now, *, legacy=False):
     cutoff = (now - timedelta(hours=RECENCY_WINDOW_HOURS)).isoformat()
     earliest_day = (now.date() - timedelta(days=ARCHIVE_DAYS)).isoformat()
     conn.execute('DELETE FROM archive_fetches WHERE day < ?', (earliest_day,))
+    # Retire dated RSS stories from the live feed without deleting their
+    # article, summary or provenance. Undated items cannot populate a UTC day.
+    moved = conn.execute('''UPDATE articles SET archived_day = SUBSTR(published_at, 1, 10)
+        WHERE archived_day IS NULL AND published_at < ? AND published_at >= ?''',
+        (cutoff, earliest_day)).rowcount
+    if moved:
+        invalidate_feed()
     return conn.execute('''DELETE FROM articles
         WHERE COALESCE(published_at, fetched_at) < ?
         AND (archived_day IS NULL OR archived_day < ?)

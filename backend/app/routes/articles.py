@@ -1,5 +1,6 @@
 """Article and category API routes."""
 
+from itertools import batched
 from typing import Literal
 from datetime import date, datetime, timedelta, timezone
 import json
@@ -9,8 +10,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from pydantic import BaseModel, Field
 
 from app.db import get_conn, PostgresConnection
-from app.config import RECENCY_WINDOW_HOURS
-from app.feed_query import select_articles, select_publishers
+from app.config import ARCHIVE_DAYS, RECENCY_WINDOW_HOURS
+from app.feed_query import matching_categories, refresh_features, select_articles, select_publishers
 from app.ingest.schedule import parse_categories
 from app.interests import (
     build_interest_filters,
@@ -97,10 +98,16 @@ class ArticleDetail(BaseModel):
     subcategory_tags: list[ArticleTag] = Field(default_factory=list)
 
 
-def article_memberships(conn):
+def article_memberships(conn, ids=None):
     membership = {}
-    for discovery in conn.execute('SELECT DISTINCT article_id, category FROM article_discoveries').fetchall():
-        membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
+    # A 50-card page should not load a month of unrelated discoveries.
+    batches = (None,) if ids is None else batched(ids, 400)
+    for batch in batches:
+        query = 'SELECT DISTINCT article_id, category FROM article_discoveries'
+        if batch:
+            query += ' WHERE article_id IN (' + ', '.join('?' for _ in batch) + ')'
+        for discovery in conn.execute(query, batch or ()):
+            membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
     return membership
 
 
@@ -111,22 +118,15 @@ def matching_article_categories(article, membership, categories, filters, text):
     return {category for category in eligible if matches_interests({'category': category}, filters, text=text)}
 
 
-@router.get("/articles", response_model=list[ArticleListItem])
-def list_articles(
-    category: str | None = None,
-    limit: int = Query(default=50, ge=1),
-    q: str | None = Query(default=None, max_length=200),
-    sort: Literal['legacy', 'recent', 'oldest', 'briefing'] = 'legacy',
-    publisher: str | None = Query(default=None, max_length=200),
-    published_on: date | None = None,
-    published_from: date | None = None,
-    published_to: date | None = None,
-    account: AccountDependency = None,
-) -> list[dict[str, object]]:
-    """Return headlines and their summary state, optionally filtered."""
-    categories = list(
-        dict.fromkeys(part.strip() for part in (category or "").split(",") if part.strip())
-    )
+def opened_condition(account):
+    if account is None:
+        return "(read_at IS NOT NULL OR original_opened_at IS NOT NULL)", []
+    return """EXISTS (SELECT 1 FROM account_article_state r
+        WHERE r.account_id = ? AND r.article_url = articles.url
+        AND (r.read_at IS NOT NULL OR r.original_opened_at IS NOT NULL))""", [account.id]
+
+
+def article_conditions(categories, q, publisher, published_on, published_from, published_to):
     where = ["summary_status IN ('unrequested', 'pending', 'done', 'failed')"]
     parameters: list[object] = []
     if categories:
@@ -158,6 +158,91 @@ def list_articles(
             f"LOWER(COALESCE({field}, '')) LIKE LOWER(?) ESCAPE '!'" for field in fields
         ) + ")")
         parameters.extend([pattern] * len(fields))
+    return where, parameters
+
+
+class DayProgress(BaseModel):
+    total: int
+    read: int
+
+
+@router.get('/calendar', response_model=dict[str, DayProgress])
+def calendar_progress(
+    q: str | None = Query(default=None, max_length=200),
+    publisher: str | None = Query(default=None, max_length=200),
+    account: AccountDependency = None,
+):
+    """One bounded window of stored matches, independent of the card page and read filter."""
+    today = datetime.now(timezone.utc).date()
+    with get_conn() as conn:
+        prefs = preference_row(conn, account)
+        categories = sorted(parse_categories(prefs['selected_categories'])) if prefs else []
+        if not categories:
+            return {}
+        filters = build_interest_filters(prefs['focused_interests'])
+        where, params = article_conditions(categories, q, publisher, None, today - timedelta(days=ARCHIVE_DAYS), today)
+        opened, values = opened_condition(account)
+        predicate = ' AND '.join(where)
+        if isinstance(conn, PostgresConnection):
+            if filters:
+                refresh_features(conn, where, params)
+            membership, binds = matching_categories(categories, filters)
+            rows = conn.execute(f"""
+                SELECT SUBSTR(a.published_at, 1, 10) AS day, COUNT(*) AS total,
+                       SUM(CASE WHEN a.opened THEN 1 ELSE 0 END) AS seen
+                FROM (SELECT id, category, published_at, feed_match_text, {opened} AS opened
+                      FROM articles WHERE {predicate}) a {membership}
+                GROUP BY SUBSTR(a.published_at, 1, 10)
+            """, (*values, *params, *binds))
+            return {row['day']: DayProgress(total=row['total'], read=row['seen']) for row in rows}
+
+        if not filters:
+            rows = conn.execute(f"""
+                SELECT SUBSTR(published_at, 1, 10) AS day, COUNT(*) AS total,
+                       SUM(CASE WHEN {opened} THEN 1 ELSE 0 END) AS seen
+                FROM articles WHERE {predicate} GROUP BY SUBSTR(published_at, 1, 10)
+            """, (*values, *params))
+            return {row['day']: DayProgress(total=row['total'], read=row['seen']) for row in rows}
+
+        membership = article_memberships(conn)
+        selected = set(categories)
+        days = {}
+        rows = conn.execute(f"""SELECT id, title, category, raw_excerpt,
+            SUBSTR(published_at, 1, 10) AS day, {opened} AS opened
+            FROM articles WHERE {predicate}""", (*values, *params))
+        for row in rows:
+            if not matching_article_categories(row, membership, selected, filters, source_text(row)):
+                continue
+            if row['day'] not in days:
+                days[row['day']] = DayProgress(total=0, read=0)
+            day = days[row['day']]
+            day.total += 1
+            day.read += int(row['opened'])
+        return days
+
+
+@router.get("/articles", response_model=list[ArticleListItem])
+def list_articles(
+    category: str | None = None,
+    limit: int = Query(default=50, ge=1),
+    q: str | None = Query(default=None, max_length=200),
+    sort: Literal['legacy', 'recent', 'oldest', 'briefing'] = 'legacy',
+    publisher: str | None = Query(default=None, max_length=200),
+    published_on: date | None = None,
+    published_from: date | None = None,
+    published_to: date | None = None,
+    reading: Literal['all', 'read', 'unread'] = 'all',
+    account: AccountDependency = None,
+) -> list[dict[str, object]]:
+    """Return headlines and their summary state, optionally filtered."""
+    categories = list(
+        dict.fromkeys(part.strip() for part in (category or "").split(",") if part.strip())
+    )
+    where, parameters = article_conditions(categories, q, publisher, published_on, published_from, published_to)
+    if reading != 'all':
+        predicate, values = opened_condition(account)
+        where.append(predicate if reading == 'read' else 'NOT ' + predicate)
+        parameters.extend(values)
     order = "published_at DESC NULLS LAST, id DESC"
     if sort == 'legacy':
         order = "CASE WHEN summary_status = 'done' THEN 0 ELSE 1 END, " + order
@@ -171,8 +256,11 @@ def list_articles(
         if isinstance(conn, PostgresConnection):
             cache_key = ('postgres-page-v1', tuple(where), tuple(parameters), sort, order,
                          limit, tuple(categories), json.dumps(interests, sort_keys=True))
-            rows = cached_candidates(cache_key, lambda: select_articles(
-                conn, where, parameters, categories, filters, interests, sort, order, limit))
+
+            def load_page():
+                return select_articles(conn, where, parameters, categories, filters, interests, sort, order, limit)
+
+            rows = cached_candidates(cache_key, load_page) if reading == 'all' else load_page()
             result = [dict(row) for row in rows]
         else:
             # Both strict matching and briefing ranking must precede the public limit.
@@ -192,10 +280,10 @@ def list_articles(
                     """,
                     parameters,
                 ).fetchall()
-                return [dict(row) for row in rows], article_memberships(conn)
+                return [dict(row) for row in rows], article_memberships(conn, (row['id'] for row in rows))
 
             cache_key = (tuple(where), tuple(parameters), order, limit_in_sql)
-            rows, membership = cached_candidates(cache_key, load_candidates)
+            rows, membership = cached_candidates(cache_key, load_candidates) if reading == 'all' else load_candidates()
             requested_categories = set(categories)
             result = []
             for row in rows:
@@ -233,14 +321,17 @@ def mark_article_read(article_id: int, account: AccountDependency = None) -> dic
         row = conn.execute(
             """
             UPDATE articles SET read_at = COALESCE(read_at, ?)
-            WHERE id = ? RETURNING read_at
+            WHERE id = ? RETURNING url, read_at
             """,
             (datetime.now(timezone.utc).isoformat(), article_id),
         ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Article not found")
+        if row is None:
+            raise HTTPException(status_code=404, detail="Article not found")
+        conn.execute("""INSERT INTO local_article_state(article_url, read_at) VALUES (?, ?)
+            ON CONFLICT(article_url) DO UPDATE SET read_at = COALESCE(local_article_state.read_at, excluded.read_at)""",
+            (row["url"], row["read_at"]))
     invalidate_feed()
-    return dict(row)
+    return {"read_at": row["read_at"]}
 
 
 @router.post("/articles/{article_id}/original-opened", response_model=OriginalOpenStatus)
@@ -252,14 +343,17 @@ def mark_original_opened(article_id: int, account: AccountDependency = None) -> 
         row = conn.execute(
             """
             UPDATE articles SET original_opened_at = COALESCE(original_opened_at, ?)
-            WHERE id = ? RETURNING original_opened_at
+            WHERE id = ? RETURNING url, original_opened_at
             """,
             (datetime.now(timezone.utc).isoformat(), article_id),
         ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Article not found")
+        if row is None:
+            raise HTTPException(status_code=404, detail="Article not found")
+        conn.execute("""INSERT INTO local_article_state(article_url, original_opened_at) VALUES (?, ?)
+            ON CONFLICT(article_url) DO UPDATE SET original_opened_at = COALESCE(local_article_state.original_opened_at, excluded.original_opened_at)""",
+            (row["url"], row["original_opened_at"]))
     invalidate_feed()
-    return dict(row)
+    return {"original_opened_at": row["original_opened_at"]}
 
 
 def record_account_open(conn, account, article_id, field):

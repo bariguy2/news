@@ -189,6 +189,18 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Automatic calendar and reading progress (2026-12-28)
+
+Supersedes the explicit lookup pilot below. Dated RSS stories join the 30-day
+archive. Day selection checks eligible archives automatically. Counts and
+All/Unread/Read filters use either open, with independent badges and persistent
+local URL history. Extracted text stays on retained articles for development.
+No installed dependency changes, live migrations, services or publisher calls.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Calendar and history | Working tree based on 790ac1f | Passing backend, frontend, build and Chrome CI plus isolated PostgreSQL migration and counts checks | Python and JS/JSX syntax and whitespace checks passed. No CI run for this tree. Live coverage and storage growth unmeasured. |
+
 ### Profile dropdown
 
 Profile opens Saved Articles, Manage Interests and Settings. Connected Services

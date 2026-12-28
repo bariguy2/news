@@ -18,6 +18,9 @@ test('calendar shows articles from the selected UTC day and restores it after re
   } }))
   await page.route('**/api/publishers', (route) => route.fulfill({ json: ['Example News'] }))
   await page.route('**/api/bookmarks', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/calendar*', (route) => route.fulfill({ json: {
+    '2026-12-03': { total: 1, read: 1 }, '2026-12-04': { total: 1, read: 1 },
+  } }))
   await page.route('**/api/archive/**', (route) => route.fulfill({ json: {
     state: 'unavailable', sources: [], can_fetch: false,
   } }))
@@ -26,7 +29,7 @@ test('calendar shows articles from the selected UTC day and restores it after re
   await page.route((url) => url.pathname === '/api/articles', (route) => {
     latestQuery = new URL(route.request().url()).searchParams
     const on = latestQuery.get('published_on')
-    return route.fulfill({ json: [recent, earlier].filter((article) =>
+    return route.fulfill({ json: latestQuery.get('reading') === 'unread' ? [] : [recent, earlier].filter((article) =>
       !on || article.published_at.startsWith(on)) })
   })
 
@@ -66,6 +69,10 @@ test('calendar shows articles from the selected UTC day and restores it after re
   await yesterday.press('Enter')
   await expect(yesterday).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('heading', { name: recent.title })).toHaveCount(0)
+  await expect(yesterday).toHaveAttribute('title', '1 stored, 0 unread')
+  await page.getByRole('button', { name: 'Unread (0)' }).click()
+  await expect(page.getByText(/No unread stories/)).toBeVisible()
+  await page.getByRole('button', { name: 'All (1)' }).click()
   await page.getByRole('link', { name: `Open summary: ${earlier.title}` }).click()
   expect(latestQuery.get('published_on')).toBe('2026-12-03')
   expect(latestQuery.has('published_from')).toBe(false)
@@ -86,7 +93,7 @@ test('calendar shows articles from the selected UTC day and restores it after re
   expect(latestQuery.get('publisher')).toBe('Example News')
 })
 
-test('fetches an older day only when requested and reuses its stored headlines', async ({ page }) => {
+test('automatically fetches an older day and reuses its stored headlines', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'))
   const article = {
     id: 9875, title: 'A story from November', source: 'TechCrunch', category: 'Tech',
@@ -106,6 +113,8 @@ test('fetches an older day only when requested and reuses its stored headlines',
   await page.route((url) => url.pathname === '/api/articles', (route) => route.fulfill({ json:
     fetched && new URL(route.request().url()).searchParams.get('published_on') === '2026-11-05' ? [article] : [],
   }))
+  await page.route('**/api/calendar*', (route) => route.fulfill({ json: fetched
+    ? { '2026-11-05': { total: 1, read: 0 } } : {} }))
   await page.route('**/api/archive/2026-11-05', async (route) => {
     if (route.request().method() === 'POST') {
       requests += 1
@@ -120,12 +129,9 @@ test('fetches an older day only when requested and reuses its stored headlines',
   const day = page.getByRole('button', { name: 'Thursday, November 5, 2026' })
   await day.click()
   const fetchButton = page.getByRole('button', { name: 'Fetch articles', exact: true })
-  await expect(fetchButton).toBeVisible()
-  expect(requests).toBe(0)
   try {
-    await fetchButton.click()
     await expect(page.getByText('Fetching archived articles…')).toBeVisible()
-    await expect(fetchButton).toBeDisabled()
+    await expect(fetchButton).toHaveCount(0)
   } finally {
     finishFetch()
   }

@@ -350,7 +350,7 @@ Collection starts with the backend, checks for due feeds every ten seconds, and
 normally rechecks each healthy source after two minutes plus a small stagger.
 Before onboarding it has no selected categories and does no feed work. Saving
 preferences makes selected sources due, subject to retry/cooldown limits. Stories
-older than 48 hours are excluded; pending summary requests are protected from
+older than 48 hours are excluded from normal RSS intake and the recent briefing; pending summary requests are protected from
 retention until they finish or fail. Up to three requested
 articles are extracted and summarized concurrently. Automatic generation is
 off by default (`AUTO_SUMMARY_LIMIT=0`). Choose **Summarize** on an
@@ -409,8 +409,8 @@ the current UTC date, or **All dates** to clear the publication date filter.
 Selecting a calendar day replaces any date range and keeps search, publisher,
 and sort choices.
 
-For the previous 30 UTC dates, **Fetch articles** (or **Look for more articles**)
-checks the supported publisher archives for the selected day. The pilot covers
+The calendar shows stored stories immediately and automatically checks missing
+archive coverage for the selected day. No fetch button is needed. The pilot covers
 TechCrunch in Tech and NASA in Science through their public
 [WordPress Posts endpoints](https://developer.wordpress.org/rest-api/reference/posts/#list-posts).
 Source eligibility respects enabled feeds and selected categories and publisher.
@@ -419,8 +419,15 @@ readers whose interests match. Summaries are generated when requested.
 The calendar names the sources checked and distinguishes incomplete coverage
 from no matching headlines. A source archive can differ from its recent RSS feed.
 
-Archived results stay available through 30 UTC days after publication, subject
-to pending-summary protection. The usual briefing stays recent. Failed lookups
+Calendar symbols show unread stories, all stored matches opened, or no stored
+matches. Select **All**, **Unread** or **Read** for a day. Counts include all
+matching stories, even beyond the first 50. Use **Show more articles** for more.
+Opening a summary or the original counts as read once. The badges remain separate.
+Local and account history survive article expiry and feed resets by exact URL.
+History restores badges when a URL returns, not deleted article content.
+
+Dated RSS and archive results stay available for today and the previous 30 UTC
+dates, subject to pending-summary protection. The usual briefing stays recent. Failed lookups
 can be retried after a short wait or the publisher's requested cooldown.
 Resetting the feed clears archived results and their lookup status.
 
@@ -720,8 +727,9 @@ concurrent fetch. Repeated sightings update the last-seen time and continue to
 count toward duplicate and changed-entry diagnostics.
 
 Storage adds `feed_fetch_state`, `feed_fetch_runs`, and `article_discoveries`.
-Run diagnostics retain seven days. Regular articles retain 48 hours, and articles
-confirmed by an archive fetch retain 30 UTC days after publication. Pending work
+Run diagnostics retain seven days. Dated articles retain 30 UTC days after publication.
+Undated stories expire after 48 hours. Existing extracted text remains attached
+to retained articles. No extraction or AI request is needed to browse a day. Pending work
 keeps its existing protection.
 Summary versions and AI usage retain their existing history. Only one backend
 process may own collection and summary work. Shutdown drains in-flight writes

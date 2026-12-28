@@ -6,8 +6,8 @@ function message(status, hasArticles) {
   switch (status.state) {
     case 'outside_window': return 'Archive fetches cover the past 30 UTC dates.'
     case 'unavailable': return 'Archive coverage is unavailable for your selected categories or publisher.'
-    case 'ready': return `Search the ${sources} archive for more headlines on this date.`
-    case 'fetching': return 'Checking archive sources…'
+    case 'ready':
+    case 'fetching': return 'Fetching archived articles…'
     case 'checked':
       return hasArticles !== false
         ? `Archive sources checked: ${sources}.`
@@ -19,58 +19,81 @@ function message(status, hasArticles) {
   }
 }
 
-export default function ArchiveLookup({ day, publisher, hasArticles, onRefresh }) {
+export default function ArchiveLookup({ day, publisher, hasArticles, onRefresh, onChecking }) {
   const [status, setStatus] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (busy || error) return
-    // Refresh an in-progress lookup started in another view, or release a cooldown.
-    const delay = !status ? 0 : status.state === 'fetching' ? 3000
-      : !status.can_fetch && status.retry_after_seconds ? status.retry_after_seconds * 1000 : null
-    if (delay === null) return
     let active = true
-    const timer = window.setTimeout(async () => {
-      try {
-        const result = await getArchiveStatus(day, publisher)
-        if (!active) return
-        setStatus(result)
-        if (status?.state === 'fetching' && result.state !== 'fetching') onRefresh()
-      } catch {
-        if (active) setError('Could not check archive coverage. Try again.')
-      }
-    }, delay)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [day, publisher, status, busy, error, onRefresh])
+    onChecking(true)
+    let timer
+    let submitted = false
+    let busyRetries = 0
+    let waiting = false
+    let paused = false
 
-  async function fetchArticles() {
-    setBusy(true)
-    setError('')
-    try {
-      const result = await requestArchive(day, publisher)
-      setStatus(result)
-      onRefresh()
-    } catch {
-      setError('Could not finish the archive fetch. Please try again.')
-    } finally {
-      setBusy(false)
+    async function check() {
+      if (!active) return
+      if (document.hidden) { paused = true; return }
+      try {
+        let result = await getArchiveStatus(day, publisher)
+        if (!active) return
+        if (document.hidden) { paused = true; return }
+        if (result.can_fetch && result.state !== 'fetching' && !submitted) {
+          submitted = true
+          setStatus({ ...result, state: 'fetching' })
+          result = await requestArchive(day, publisher)
+          if (!active) return
+          onRefresh()
+        } else if (waiting && result.state !== 'fetching') {
+          onRefresh()
+        }
+        setStatus(result)
+        waiting = result.state === 'fetching'
+        onChecking(waiting)
+        if (waiting) timer = window.setTimeout(check, 3000)
+        else if (!result.can_fetch && result.retry_after_seconds) {
+          timer = window.setTimeout(check, result.retry_after_seconds * 1000)
+        }
+      } catch (reason) {
+        if (!active) return
+        if (reason?.status === 429 && busyRetries++ < 4) {
+          submitted = false
+          timer = window.setTimeout(check, busyRetries * 1500)
+        } else {
+          onChecking(false)
+          setError('Could not finish checking the archive. Stored stories are still available.')
+        }
+      }
     }
-  }
+
+    function resume() {
+      if (!document.hidden && paused) {
+        paused = false
+        check()
+      }
+    }
+    document.addEventListener('visibilitychange', resume)
+    timer = window.setTimeout(check, 350)
+    return () => {
+      active = false
+      onChecking(false)
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [day, publisher, attempt, onRefresh, onChecking])
 
   return (
     <div className="article-calendar-archive">
-      <p role="status">{busy ? 'Fetching archived articles…' : error || (status
-        ? message(status, hasArticles) : 'Checking archive coverage…')}</p>
-      {status?.can_fetch && status.state !== 'fetching' && (
-        <button type="button" className="secondary-button" disabled={busy} onClick={fetchArticles}>
-          {status.state === 'limited' || error ? 'Retry archive fetch' : hasArticles ? 'Look for more articles' : 'Fetch articles'}
-        </button>
+      <p role="status">{error || (status ? message(status, hasArticles) : 'Checking archive coverage…')}</p>
+      {(error || (status?.state === 'limited' && status.can_fetch)) && (
+        <button type="button" className="secondary-button" onClick={() => {
+          setError('')
+          setStatus(null)
+          setAttempt((value) => value + 1)
+        }}>Retry archive fetch</button>
       )}
-      {error && !status?.can_fetch && <button type="button" className="secondary-button" onClick={() => {
-        setStatus(null)
-        setError('')
-      }}>Retry coverage check</button>}
     </div>
   )
 }

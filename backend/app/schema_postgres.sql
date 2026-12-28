@@ -44,6 +44,13 @@ CREATE INDEX IF NOT EXISTS idx_articles_published ON news.articles(published_at 
 CREATE INDEX IF NOT EXISTS idx_articles_published_day ON news.articles(SUBSTR(published_at, 1, 10));
 CREATE INDEX IF NOT EXISTS idx_articles_category ON news.articles(category);
 
+CREATE TABLE IF NOT EXISTS news.local_article_state (
+    article_url TEXT PRIMARY KEY,
+    read_at TEXT,
+    original_opened_at TEXT
+);
+ALTER TABLE news.local_article_state ENABLE ROW LEVEL SECURITY;
+
 CREATE TABLE IF NOT EXISTS news.archive_fetches (
     day TEXT NOT NULL,
     feed_id BIGINT NOT NULL REFERENCES news.feeds(id) ON DELETE CASCADE,

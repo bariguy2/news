@@ -242,7 +242,7 @@ class PipelineTests(unittest.TestCase):
         )
         stale_id = self.insert_article(
             "https://example.com/stale",
-            published_at=NOW - timedelta(hours=49),
+            published_at=NOW - timedelta(days=32),
         )
         summary_inputs: list[str] = []
         observed_newest_status: list[str] = []

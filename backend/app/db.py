@@ -197,6 +197,16 @@ def init_db() -> None:
         # Preserve existing output with both sets of schema migrations in place.
         from app.summarize.versions import preserve_legacy
         preserve_legacy(conn)
+        # Local opens predate the independent URL history. Never infer an
+        # account owner or overwrite an earlier saved timestamp.
+        conn.execute("""INSERT INTO local_article_state(article_url, read_at, original_opened_at)
+            SELECT url, read_at, original_opened_at FROM articles
+            WHERE read_at IS NOT NULL OR original_opened_at IS NOT NULL
+            ON CONFLICT(article_url) DO UPDATE SET
+                read_at = COALESCE(local_article_state.read_at, excluded.read_at),
+                original_opened_at = COALESCE(local_article_state.original_opened_at, excluded.original_opened_at)
+            WHERE (local_article_state.read_at IS NULL AND excluded.read_at IS NOT NULL)
+               OR (local_article_state.original_opened_at IS NULL AND excluded.original_opened_at IS NOT NULL)""")
 
         if not DATABASE_URL:
             additions = {

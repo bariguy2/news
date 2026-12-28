@@ -17,7 +17,7 @@ export async function apiFetch(path, options = {}) {
     if (response.status === 401 && authClient) {
       await authClient.auth.signOut({ scope: 'local' })
     }
-    throw new Error(`API request failed with status ${response.status}`)
+    throw Object.assign(new Error(`API request failed with status ${response.status}`), { status: response.status })
   }
 
   return response.json()
@@ -77,12 +77,21 @@ function archivePath(day, publisher) {
   return publisher ? path + '?' + new URLSearchParams({ publisher }) : path
 }
 
+export function getCalendarProgress(search, publisher) {
+  const query = new URLSearchParams()
+  if (search.trim()) query.set('q', search.trim())
+  if (publisher) query.set('publisher', publisher)
+  return apiFetch('/api/calendar?' + query)
+}
+
 export function getArticles(categories = [], search = '', filters = {}) {
   const query = new URLSearchParams({ limit: '50', sort: filters.sort ?? 'briefing' })
   if (categories.length > 0) {
     query.set('category', categories.join(','))
   }
   if (search.trim()) query.set('q', search.trim())
+  if (filters.reading) query.set('reading', filters.reading)
+  if (filters.limit) query.set('limit', String(filters.limit))
   if (filters.publisher) query.set('publisher', filters.publisher)
   if (filters.publishedOn) query.set('published_on', filters.publishedOn)
   if (filters.publishedFrom) query.set('published_from', filters.publishedFrom)

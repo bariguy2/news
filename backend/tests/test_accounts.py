@@ -119,6 +119,20 @@ class AccountTests(unittest.TestCase):
             style = conn.execute("SELECT requested_summary_style FROM articles").fetchone()["requested_summary_style"]
             self.assertEqual("analytical", json.loads(style)["tone"])
 
+    def test_calendar_and_read_filters_are_personal(self):
+        now = datetime.now(UTC)
+        with db.get_conn() as conn:
+            conn.execute('UPDATE articles SET published_at = ?', (now.isoformat(),))
+        for headers in (self.a, self.b):
+            self.client.post('/api/preferences', headers=headers, json={'selected_categories': ['Tech']})
+        for action in ('read', 'original-opened'):
+            self.client.post(f'/api/articles/{self.article_id}/{action}', headers=self.a)
+        for headers, count in ((self.a, 1), (self.b, 0)):
+            self.assertEqual({str(now.date()): {'total': 1, 'read': count}},
+                             self.client.get('/api/calendar', headers=headers).json())
+            self.assertEqual(count, len(self.client.get('/api/articles?reading=read', headers=headers).json()))
+            self.assertEqual(1 - count, len(self.client.get('/api/articles?reading=unread', headers=headers).json()))
+
     def test_collection_uses_union_and_revalidates_before_publishing(self):
         self.client.post('/api/preferences', headers=self.a, json={'selected_categories': ['Tech']})
         self.client.post('/api/preferences', headers=self.b, json={'selected_categories': ['Sports']})

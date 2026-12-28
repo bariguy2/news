@@ -53,6 +53,36 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(0, retain_recent(self.now))
         self.assertEqual(2, retain_recent(self.now + timedelta(days=2)))
 
+    def test_rss_retention_progress_and_history_after_expiry(self):
+        from app.ingest.storage import store_entries
+
+        entries = [{'link': f'https://techcrunch.com/story/{n}', 'title': f'Quantum story {n}',
+                    'published_parsed': self.now.utctimetuple()} for n in range(55)]
+        entries.append({**entries[0], 'title': 'Unrelated', 'link': 'https://techcrunch.com/gaming'})
+        with db.get_conn() as conn:
+            feed = dict(conn.execute("SELECT * FROM feeds WHERE catalog_key = 'techcrunch'").fetchone())
+            ids, _ = store_entries(conn, feed, entries, self.now)
+        path = f'/api/articles/{ids[0]}'
+        opened = self.client.post(path + '/original-opened').json()['original_opened_at']
+        day = str(self.now.date())
+        self.assertEqual({day: {'total': 55, 'read': 1}}, self.client.get('/api/calendar').json())
+        self.assertEqual({}, self.client.get('/api/calendar?publisher=NASA').json())
+        self.assertEqual({day: {'total': 1, 'read': 0}}, self.client.get('/api/calendar?q=story+54').json())
+        self.assertEqual(0, retain_recent(self.now + timedelta(days=30)))
+        with db.get_conn() as conn:
+            self.assertEqual(day, conn.execute('SELECT archived_day FROM articles WHERE id = ?', (ids[0],)).fetchone()[0])
+        params = {'published_on': day, 'category': 'Tech', 'limit': 1}
+        for sort in ('legacy', 'recent', 'oldest', 'briefing'):
+            for mode in ('read', 'unread'):
+                rows = self.client.get('/api/articles', params={**params, 'reading': mode, 'sort': sort}).json()
+                self.assertEqual(mode == 'read', rows[0]['id'] == ids[0])
+        self.assertEqual(56, retain_recent(self.now + timedelta(days=31)))
+        db.init_db()
+        with db.get_conn() as conn:
+            new_ids, _ = store_entries(conn, feed, entries[:1], self.now)
+            state = conn.execute('SELECT original_opened_at, read_at FROM articles WHERE id = ?', new_ids).fetchone()
+            self.assertEqual((opened, None), tuple(state))
+
     def test_distinguishes_scope_window_and_provider_failure(self):
         retry_at = self.now + timedelta(minutes=10)
         with patch('app.routes.archive.fetch_archive', side_effect=[([], False), ArchiveFetchError(retry_at)]) as fetch:

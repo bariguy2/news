@@ -170,6 +170,8 @@ def fetch_all_feeds(
             if row is not None:
                 new_article_ids.append(row["id"])
 
+    from app.ingest.storage import restore_local_opens
+    restore_local_opens(conn, new_article_ids)
     return new_article_ids
 
 

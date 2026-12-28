@@ -668,6 +668,34 @@ h1 {
   font-weight: 650;
   text-align: center;
 }
+.reading-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.75rem 0 1rem;
+}
+.reading-filters button {
+  min-height: 44px;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: transparent;
+  color: var(--forest);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.reading-filters button[aria-pressed="true"] {
+  color: white;
+  background: var(--forest);
+}
+.day-progress {
+  display: block;
+  font-size: 0.7rem;
+  line-height: 1;
+  margin-top: 0.15rem;
+  font-weight: bold;
+}
 .article-calendar-day {
   min-height: 44px;
   padding: 0;

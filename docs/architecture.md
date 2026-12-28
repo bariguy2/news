@@ -189,10 +189,24 @@ for recorded implementation evidence, not current runtime health.
   clears date filters only. The open panel and applied date survive summary
   navigation. Month navigation stays in the browser. Exact-date results use the
   ordinary article list and result limit. The briefing without date filters
-  excludes archive rows past the normal recent window.
-- GET and POST `/api/archive/{day}` report coverage and explicitly retrieve
+  excludes archive rows past the normal 48-hour window. Dated RSS rows move
+  into the archive at retention time and expire after the previous 30 UTC dates.
+  Undated stories keep their 48-hour lifetime. Extraction storage is unchanged.
+- GET /api/calendar aggregates stored matches for today and the previous 30
+  UTC dates by publication day (total and read). Saved categories, detailed
+  interests, publisher and q apply before counting. Missing days have no stored
+  matches and do not imply complete publisher coverage. The browser reads counts
+  while the calendar or a day is active and refreshes them after source opens
+  and archive retrieval. GET /api/articles accepts reading=all|read|unread
+  before ranking and limits. Either open counts once. Personal filtered pages
+  bypass shared caching. Local opens mirror to local_article_state by exact URL
+  at startup and on writes, restored during RSS and archive ingestion. Both this
+  table and account_article_state survive article deletion and feed resets.
+- GET and POST `/api/archive/{day}` report coverage and retrieve
   supported publisher headlines for one of the previous 30 UTC dates. Both
   use the caller's authorized preference categories and optional publisher.
+  Selecting a past date automatically submits eligible lookups after 350 ms.
+  Month navigation alone does not fetch publisher data.
   Search and focused-interest matching run in the ordinary article query.
 - Private `archive_fetches` rows cache coverage per day and feed. A short
   lease coalesces duplicate requests and permits retry after an interruption.

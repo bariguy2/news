@@ -66,7 +66,7 @@ class DatabaseTests(unittest.TestCase):
                           "feed_fetch_state", "feed_fetch_runs", "article_discoveries", "dashboard_workers",
                           "dashboard_requests", "dashboard_events", "dashboard_totals", "dashboard_actions",
                           "activity_sessions", "activity_views", "activity_events", "accounts",
-                          "account_preferences", "account_article_state", "bookmarks", "archive_fetches"}, tables)
+                          "account_preferences", "account_article_state", "bookmarks", "archive_fetches", "local_article_state"}, tables)
         self.assertIn("idx_articles_published", indexes)
         self.assertIn("idx_articles_category", indexes)
         self.assertEqual(len(db.STARTER_FEEDS), len(feeds))
@@ -131,6 +131,8 @@ class DatabaseTests(unittest.TestCase):
         with db.get_conn() as conn:
             self.assertEqual(('Legacy', 'summary-time', None), tuple(conn.execute(
                 'SELECT title, read_at, original_opened_at FROM articles').fetchone()))
+            self.assertEqual(('summary-time', None), tuple(conn.execute(
+                'SELECT read_at, original_opened_at FROM local_article_state').fetchone()))
             conn.execute("UPDATE articles SET original_opened_at = 'original-time'")
         db.init_db()
         with db.get_conn() as conn:
@@ -341,7 +343,7 @@ class PostgresDatabaseTests(unittest.TestCase):
         self.assertTrue(any("CREATE TABLE IF NOT EXISTS news.articles" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS read_at" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS original_opened_at" in query for query in queries))
-        self.assertEqual(21, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
+        self.assertEqual(23, sum("ENABLE ROW LEVEL SECURITY" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS focused_interests" in query for query in queries))
         self.assertTrue(any("ADD COLUMN IF NOT EXISTS summary_style" in query for query in queries))
         self.assertEqual(len(db.STARTER_FEEDS), sum("INSERT INTO feeds" in query for query in queries))

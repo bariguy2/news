@@ -45,7 +45,10 @@ function Feed({ savedView, user }) {
   const [search, setSearch] = useState(view.current.search)
   const [query, setQuery] = useState(() => view.current.search.trim())
   const [filters, setFilters] = useState(() => view.current.filters ?? DEFAULT_FILTERS)
-  const [draftFilters, setDraftFilters] = useState(filters)
+  const [draftFilters, setDraftFilters] = useState(() => {
+    const { reading, limit, ...draft } = filters
+    return draft
+  })
   const [calendarOpen, setCalendarOpen] = useState(() => Boolean(view.current.calendarOpen))
   const [dateMode, setDateMode] = useState(() => {
     if (filters.publishedFrom && filters.publishedTo) return 'range'
@@ -71,7 +74,16 @@ function Feed({ savedView, user }) {
   const [requesting, setRequesting] = useState({})
   const [requestErrors, setRequestErrors] = useState({})
   const refreshArticles = useRef(() => {})
-  const refreshAfterArchive = useCallback(() => refreshArticles.current(), [])
+  const [checkingArchive, setCheckingArchive] = useState(false)
+  const [calendarRevision, setCalendarRevision] = useState(0)
+  const [progress, setProgress] = useState(null)
+  const daily = progress?.[filters.publishedOn]
+  const totals = daily && { all: daily.total, read: daily.read, unread: daily.total - daily.read }
+  const refreshAfterArchive = useCallback(() => {
+    setCalendarRevision((value) => value + 1)
+    setPublisherReload((value) => value + 1)
+    refreshArticles.current()
+  }, [])
   const summaryUpdates = useRef({ revision: 0, articles: {} })
   const originalOpens = useRef(new Map())
   const listRef = useRef(null)
@@ -126,7 +138,8 @@ function Feed({ savedView, user }) {
   function selectCalendarDate(publishedOn) {
     const withDate = ({ publisher, sort }) => ({ publisher, sort, publishedOn })
     setDateMode('on')
-    applyFilters(withDate(filters), withDate(draftFilters))
+    const reading = publishedOn && filters.reading ? { reading: filters.reading } : {}
+    applyFilters({ ...withDate(filters), ...reading }, withDate(draftFilters))
   }
 
   function toggleCalendar(open) {
@@ -153,9 +166,12 @@ function Feed({ savedView, user }) {
 
   const handleOriginalOpened = useCallback((articleId, timestamp) => {
     originalOpens.current.set(articleId, timestamp)
-    setArticles((previous) => previous.map((item) => item.id === articleId
-      ? { ...item, original_opened_at: timestamp } : item))
-  }, [])
+    setCalendarRevision((value) => value + 1)
+    if (filters.reading === 'unread') refreshArticles.current()
+    setArticles((previous) => filters.reading === 'unread'
+      ? previous.filter((item) => item.id !== articleId)
+      : previous.map((item) => item.id === articleId ? { ...item, original_opened_at: timestamp } : item))
+  }, [filters.reading])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search.trim()), 300)
@@ -245,12 +261,14 @@ function Feed({ savedView, user }) {
               ? { summary_status: update.status } : {}),
           }
         })
-        hasPendingArticles = resolved.length === 0 || resolved.some((article) => article.summary_status === 'pending')
+        hasPendingArticles = (!filters.publishedOn && resolved.length === 0) || resolved.some((article) => article.summary_status === 'pending')
         setArticles((previous) => {
-          if (initialLoad) return resolved
+          const visible = filters.reading === 'unread'
+            ? resolved.filter((item) => !item.read_at && !item.original_opened_at) : resolved
+          if (initialLoad) return visible
           // Refresh each card in place during this visit. A new visit or search
           // adopts the API's summarized-first order; new arrivals append here.
-          const incoming = new Map(resolved.map((article) => [article.id, article]))
+          const incoming = new Map(visible.map((article) => [article.id, article]))
           const retained = previous.flatMap((article) => {
             const updated = incoming.get(article.id)
             incoming.delete(article.id)
@@ -416,9 +434,24 @@ function Feed({ savedView, user }) {
       <ArticleCalendar selectedDay={filters.publishedOn ?? ''}
         hasDateRange={Boolean(filters.publishedFrom || filters.publishedTo)} open={calendarOpen}
         publisher={filters.publisher} hasArticles={loading || error ? null : articles.length > 0}
+        query={query} revision={calendarRevision} onProgress={setProgress} onChecking={setCheckingArchive}
         onArchiveRefresh={refreshAfterArchive}
         onToggle={toggleCalendar} onSelect={selectCalendarDate} />
 
+      {filters.publishedOn && (
+        <div className="reading-filters" role="group" aria-label="Reading status">
+          {['all', 'unread', 'read'].map((mode) => {
+            const count = totals?.[mode] ?? (progress && articles.length === 0 && !filters.reading ? 0 : null)
+            return <button key={mode} type="button" aria-pressed={(filters.reading ?? 'all') === mode}
+              onClick={() => {
+                const { reading, limit, ...base } = filters
+                applyFilters(mode === 'all' ? base : { ...base, reading: mode }, draftFilters)
+              }}>
+              {mode[0].toUpperCase() + mode.slice(1)}{count != null && ` (${count})`}
+            </button>
+          })}
+        </div>
+      )}
       {loading && <NewsLoading />}
       {!loading && !error && articles.length === 0 && !narrowing && collectionStatus === 'fetching'
         && <NewsLoading collecting />}
@@ -432,10 +465,11 @@ function Feed({ savedView, user }) {
         </div>
       )}
 
-      {!loading && !error && articles.length === 0 && (narrowing || collectionStatus !== 'fetching') && (
+      {!loading && !error && !checkingArchive && articles.length === 0 && (narrowing || collectionStatus !== 'fetching') && (
         <section className="empty-state">
           <h2>{narrowing ? 'No matching stories' : hasDetailedInterests && collectionStatus === 'idle' ? 'News sources checked.' : 'No stories yet'}</h2>
-          <p>{filters.publishedOn ? `No available articles match your briefing on ${formatPublicationDay(filters.publishedOn)} (UTC). Choose another day or select All dates.`
+          <p>{filters.reading ? `No ${filters.reading} stories for this date. Select All to see every match.`
+            : filters.publishedOn ? `No available articles match your briefing on ${formatPublicationDay(filters.publishedOn)} (UTC). Choose another day or select All dates.`
             : hasFilters ? 'Try a different publisher or date, or clear your filters.' : query ? 'Try another keyword or clear your search.'
             : hasDetailedInterests ? emptyInterestMessage
             : 'No recent stories are available yet. We’ll keep checking for new headlines automatically.'}</p>
@@ -497,6 +531,14 @@ function Feed({ savedView, user }) {
             </article>
           ))}
         </section>
+      )}
+      {!loading && !error && filters.publishedOn && articles.length >= (filters.limit ?? 50)
+        && (!totals || totals[filters.reading ?? 'all'] > articles.length) && (
+        <button type="button" className="secondary-button" onClick={() => {
+          const next = { ...filters, limit: (filters.limit ?? 50) + 50 }
+          view.current.filters = next
+          setFilters(next)
+        }}>Show more articles</button>
       )}
     </main>
   )
