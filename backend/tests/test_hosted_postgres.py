@@ -48,6 +48,29 @@ class HostedPostgresTests(unittest.TestCase):
                 usage.reserve(config, 'text', 'summary', 'test', 'hash')
         self.assertEqual(21000, usage.report()[0]['used_nano'])
 
+    def test_archive_claim_is_shared_and_publication_survives_recent_retention(self):
+        from datetime import UTC, datetime, timedelta
+        from app.ingest.storage import retain_recent
+        from app.routes.archive import claim, finish
+
+        now = datetime.now(UTC)
+        day = now.date() - timedelta(days=15)
+        feed = {'id': 1, 'category': 'Tech', 'name': 'Fixture'}
+        with db.get_conn() as conn:
+            conn.execute('DELETE FROM articles WHERE id = 1')
+        first = claim(feed, day, now)
+        self.assertIsNotNone(first)
+        self.assertIsNone(claim(feed, day, now))
+        entries = [{'link': 'https://example.com/archive', 'title': 'Archived article',
+                    'published_parsed': datetime.combine(day, datetime.min.time(), UTC).utctimetuple()}]
+        finish(feed, day, first, entries, 'complete', now)
+        self.assertIsNone(claim(feed, day, now + timedelta(minutes=3)))
+        retain_recent(now)
+        with db.get_conn() as conn:
+            row = conn.execute("SELECT archived_day, summary_status FROM articles WHERE url = ?",
+                               ('https://example.com/archive',)).fetchone()
+            self.assertEqual((str(day), 'unrequested'), (row['archived_day'], row['summary_status']))
+
     def test_original_and_summary_opens_are_independent_on_postgres(self):
         from app.routes import articles
         with patch.object(articles, 'get_conn', db.get_conn):

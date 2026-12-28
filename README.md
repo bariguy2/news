@@ -403,6 +403,27 @@ Publication dates use UTC: choose one day, an inclusive range, or either inclusi
 bound. The API accepts `publisher`, `published_on`, `published_from`, and
 `published_to`; reversed ranges return 422 and dated filters exclude undated rows.
 
+Open **Article calendar** in the briefing and select a day to show articles
+published on that UTC date. Use the arrows to browse months, **Today** to select
+the current UTC date, or **All dates** to clear the publication date filter.
+Selecting a calendar day replaces any date range and keeps search, publisher,
+and sort choices.
+
+For the previous 30 UTC dates, **Fetch articles** (or **Look for more articles**)
+checks the supported publisher archives for the selected day. The pilot covers
+TechCrunch in Tech and NASA in Science through their public
+[WordPress Posts endpoints](https://developer.wordpress.org/rest-api/reference/posts/#list-posts).
+Source eligibility respects enabled feeds and selected categories and publisher.
+Selecting a date shows stored results. Fetching saves new headlines for reuse by
+readers whose interests match. Summaries are generated when requested.
+The calendar names the sources checked and distinguishes incomplete coverage
+from no matching headlines. A source archive can differ from its recent RSS feed.
+
+Archived results stay available through 30 UTC days after publication, subject
+to pending-summary protection. The usual briefing stays recent. Failed lookups
+can be retried after a short wait or the publisher's requested cooldown.
+Resetting the feed clears archived results and their lookup status.
+
 The API also accepts `sort=recent` for newest publication order and `sort=oldest`
 for oldest first; both keep undated articles last. Omitting `sort` retains
 completed-first ordering for older clients. While browsing, cards keep their
@@ -695,7 +716,9 @@ concurrent fetch. Repeated sightings update the last-seen time and continue to
 count toward duplicate and changed-entry diagnostics.
 
 Storage adds `feed_fetch_state`, `feed_fetch_runs`, and `article_discoveries`.
-Run diagnostics retain seven days; articles retain 48 hours except pending work.
+Run diagnostics retain seven days. Regular articles retain 48 hours, and articles
+confirmed by an archive fetch retain 30 UTC days after publication. Pending work
+keeps its existing protection.
 Summary versions and AI usage retain their existing history. Only one backend
 process may own collection and summary work. Shutdown drains in-flight writes
 and summaries and leaves undispatched requests pending for restart.

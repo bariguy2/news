@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS articles (
     source TEXT NOT NULL,
     category TEXT NOT NULL,            -- denormalized from feed at ingest time
     published_at TEXT,
+    archived_day TEXT,
     fetched_at TEXT NOT NULL,
     raw_excerpt TEXT,
     canonical_url TEXT,
@@ -35,7 +36,17 @@ CREATE TABLE IF NOT EXISTS articles (
     read_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_articles_published_day ON articles(SUBSTR(published_at, 1, 10));
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category);
+
+CREATE TABLE IF NOT EXISTS archive_fetches (
+    day TEXT NOT NULL,
+    feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK (state IN ('running', 'complete', 'limited', 'failed')),
+    retry_at TEXT NOT NULL,
+    claim_token TEXT NOT NULL,
+    PRIMARY KEY (day, feed_id)
+);
 
 CREATE TABLE IF NOT EXISTS preferences (
     id INTEGER PRIMARY KEY CHECK (id = 1),   -- single-row table

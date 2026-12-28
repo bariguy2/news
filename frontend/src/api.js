@@ -64,6 +64,18 @@ export function getPublishers() {
   return apiFetch('/api/publishers')
 }
 
+export function getArchiveStatus(day, publisher) {
+  return apiFetch(archivePath(day, publisher))
+}
+
+export function requestArchive(day, publisher) {
+  return apiFetch(archivePath(day, publisher), { method: 'POST' })
+}
+
+function archivePath(day, publisher) {
+  const path = '/api/archive/' + encodeURIComponent(day)
+  return publisher ? path + '?' + new URLSearchParams({ publisher }) : path
+}
 
 export function getArticles(categories = [], search = '', filters = {}) {
   const query = new URLSearchParams({ limit: '50', sort: filters.sort ?? 'briefing' })

@@ -10,7 +10,7 @@ import sqlite3
 from uuid import uuid4
 
 from app import config, db
-from app.config import RECENCY_WINDOW_HOURS
+from app.config import ARCHIVE_DAYS, RECENCY_WINDOW_HOURS
 from app.ingest.http import origin
 from app.ingest.identity import canonical_url
 from app.feed_cache import invalidate_feed
@@ -64,7 +64,7 @@ def plain_text(value, limit):
     return unescape(re.sub(r'<[^>]*>', ' ', str(value or ''))).strip()[:limit]
 
 
-def entry_values(entry, now):
+def entry_values(entry, now, archive_day=None):
     url = str(entry.get('link') or '').strip()
     title = plain_text(entry.get('title'), 2000)
     key = canonical_url(url) if len(url) <= 8192 else None
@@ -77,7 +77,10 @@ def entry_values(entry, now):
             stamp = datetime(*published[:6], tzinfo=UTC)
         except (ValueError, TypeError):
             pass
-    if stamp and stamp < now - timedelta(hours=RECENCY_WINDOW_HOURS):
+    if archive_day is not None:
+        if stamp is None or stamp.date() != archive_day:
+            return None
+    elif stamp and stamp < now - timedelta(hours=RECENCY_WINDOW_HOURS):
         return None
     # Suspect future timestamps become undated instead of pinning the feed.
     if stamp and stamp > now + timedelta(minutes=5):
@@ -126,18 +129,19 @@ def _record_discoveries(conn, feed, discoveries, seen_at):
         DO UPDATE SET last_seen_at = excluded.last_seen_at''', parameters)
 
 
-def store_entries(conn, feed, entries, now):
+def store_entries(conn, feed, entries, now, *, archive_day=None):
     counts = {'inserted': 0, 'duplicate': 0, 'rejected': 0, 'changed': 0}
     inserted_ids = []
     valid_entries = []
     for entry in entries:
-        values = entry_values(entry, now)
+        values = entry_values(entry, now, archive_day)
         if values is None:
             counts['rejected'] += 1
         else:
             valid_entries.append(values)
 
     seen_at = now.isoformat()
+    archive_key = archive_day.isoformat() if archive_day is not None else None
     for batch in batched(valid_entries, ENTRY_BATCH_SIZE):
         matches = {}
         _load_article_matches(conn, (values[:2] for values in batch), matches)
@@ -148,11 +152,11 @@ def store_entries(conn, feed, entries, now):
             if existing is None:
                 inserted = conn.execute('''INSERT INTO articles
                     (feed_id, url, canonical_url, title, source, category, published_at,
-                     fetched_at, discovered_at, raw_excerpt, summary_status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unrequested')
+                     fetched_at, discovered_at, raw_excerpt, archived_day, summary_status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unrequested')
                     ON CONFLICT DO NOTHING RETURNING id''',
                     (feed['id'], url, key, title, feed['name'], feed['category'], published,
-                     seen_at, seen_at, excerpt)).fetchone()
+                     seen_at, seen_at, excerpt, archive_key)).fetchone()
                 if inserted is not None:
                     article_id = inserted['id']
                     _remember_article(matches, dict(id=article_id, url=url, canonical_url=key,
@@ -170,6 +174,12 @@ def store_entries(conn, feed, entries, now):
             counts['changed'] += int(existing['title'] != title or (existing['raw_excerpt'] or '') != excerpt)
             discoveries[existing['id'], url] = None
         _record_discoveries(conn, feed, discoveries, seen_at)
+        if archive_key is not None:
+            article_ids = tuple(dict.fromkeys(article_id for article_id, _ in discoveries))
+            marks = ', '.join('?' for _ in article_ids)
+            conn.execute(f'''UPDATE articles SET archived_day = ?
+                WHERE id IN ({marks}) AND archived_day IS NULL AND SUBSTR(published_at, 1, 10) = ?''',
+                (archive_key, *article_ids, archive_key))
     return inserted_ids, counts
 
 
@@ -251,12 +261,21 @@ def publish(feed, result, *, now=None, jitter=None):
     return ids
 
 
+def purge_articles(conn, now, *, legacy=False):
+    cutoff = (now - timedelta(hours=RECENCY_WINDOW_HOURS)).isoformat()
+    earliest_day = (now.date() - timedelta(days=ARCHIVE_DAYS)).isoformat()
+    conn.execute('DELETE FROM archive_fetches WHERE day < ?', (earliest_day,))
+    return conn.execute('''DELETE FROM articles
+        WHERE COALESCE(published_at, fetched_at) < ?
+        AND (archived_day IS NULL OR archived_day < ?)
+        AND (summary_status != 'pending' OR (? = 1 AND archived_day IS NULL))''',
+        (cutoff, earliest_day, int(legacy))).rowcount
+
+
 def retain_recent(now=None):
     now = now or datetime.now(UTC)
     def transaction(conn):
-        count = conn.execute('''DELETE FROM articles WHERE summary_status != 'pending'
-            AND COALESCE(published_at, fetched_at) < ?''',
-            ((now - timedelta(hours=RECENCY_WINDOW_HOURS)).isoformat(),)).rowcount
+        count = purge_articles(conn, now)
         conn.execute('DELETE FROM feed_fetch_runs WHERE finished_at < ?', ((now - timedelta(days=7)).isoformat(),))
         return count
     count = db.write_transaction(transaction)

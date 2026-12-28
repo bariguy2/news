@@ -12,6 +12,7 @@ from app.db import close_pool, init_db, open_pool
 from app.feed_cache import invalidate_feed
 from app.routes.admin import router as admin_router
 from app.routes.articles import router as articles_router
+from app.routes.archive import router as archive_router
 from app.routes.preferences import router as preferences_router
 from app.routes.operator import router as operator_router
 from app.activity import router as activity_router
@@ -65,6 +66,7 @@ app.add_middleware(
 )
 app.include_router(admin_router)
 app.include_router(articles_router)
+app.include_router(archive_router)
 app.include_router(preferences_router)
 app.include_router(operator_router)
 app.include_router(activity_router)

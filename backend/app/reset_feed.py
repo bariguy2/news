@@ -28,6 +28,11 @@ def reset_database() -> int | None:
                 effective_url = NULL, next_fetch_at = '1970-01-01T00:00:00+00:00',
                 last_attempt_at = NULL, last_success_at = NULL, failure_count = 0,
                 error_code = NULL, http_status = NULL, cooldown_until = NULL''')
+        archive_table = ("SELECT to_regclass('archive_fetches') AS name" if db.DATABASE_URL else
+                         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'archive_fetches'")
+        archive_row = conn.execute(archive_table).fetchone()
+        if archive_row and archive_row['name'] is not None:
+            conn.execute("DELETE FROM archive_fetches")
         # Resets can run before startup migrates a legacy database.
         preference = conn.execute("SELECT * FROM preferences WHERE id = 1").fetchone()
         preference_columns = set(dict(preference)) if preference is not None else set()

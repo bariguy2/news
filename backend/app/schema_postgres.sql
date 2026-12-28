@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS news.articles (
 );
 
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS summary_requested_at TEXT;
+ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS archived_day TEXT;
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS summary_request_id TEXT;
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS read_at TEXT;
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS original_opened_at TEXT;
@@ -40,7 +41,18 @@ ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS feed_published_epoch DOUBLE P
 ALTER TABLE news.articles ADD COLUMN IF NOT EXISTS feed_text_hash TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_articles_published ON news.articles(published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_articles_published_day ON news.articles(SUBSTR(published_at, 1, 10));
 CREATE INDEX IF NOT EXISTS idx_articles_category ON news.articles(category);
+
+CREATE TABLE IF NOT EXISTS news.archive_fetches (
+    day TEXT NOT NULL,
+    feed_id BIGINT NOT NULL REFERENCES news.feeds(id) ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK (state IN ('running', 'complete', 'limited', 'failed')),
+    retry_at TEXT NOT NULL,
+    claim_token TEXT NOT NULL,
+    PRIMARY KEY (day, feed_id)
+);
+ALTER TABLE news.archive_fetches ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS news.preferences (
     id INTEGER PRIMARY KEY CHECK (id = 1),

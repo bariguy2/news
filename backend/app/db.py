@@ -204,7 +204,7 @@ def init_db() -> None:
                           'language': "TEXT NOT NULL DEFAULT 'en'",
                           'regions': "TEXT NOT NULL DEFAULT '[]'",
                           'poll_seconds': 'INTEGER NOT NULL DEFAULT 120'},
-                'articles': {'canonical_url': 'TEXT', 'discovered_at': 'TEXT'},
+                'articles': {'canonical_url': 'TEXT', 'discovered_at': 'TEXT', 'archived_day': 'TEXT'},
                 'feed_fetch_runs': {'committed_at': 'TEXT'},
             }
             for table, fields in additions.items():

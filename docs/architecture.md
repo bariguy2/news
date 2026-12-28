@@ -180,10 +180,27 @@ for recorded implementation evidence, not current runtime health.
   are inclusive bounds. Reversed bounds return 422; dated filters exclude undated
   articles. `/api/publishers` lists enabled sources with stored articles eligible
   for the saved categories/interests, including secondary category discoveries.
-- Feed filter drafts apply only on Apply. Clear restores publisher/date defaults
+- Advanced feed filter drafts apply only on Apply. Clear restores publisher/date defaults
   and briefing order. Sort choices are newest and oldest; the initial Sort By
   placeholder represents briefing order. Search and applied filters survive
   summary navigation in app memory, not a full reload.
+- `components/ArticleCalendar.jsx` applies a single UTC day immediately through
+  the existing `published_on` filter, replacing any date bounds. **All dates**
+  clears date filters only. The open panel and applied date survive summary
+  navigation. Month navigation stays in the browser. Exact-date results use the
+  ordinary article list and result limit. The briefing without date filters
+  excludes archive rows past the normal recent window.
+- GET and POST `/api/archive/{day}` report coverage and explicitly retrieve
+  supported publisher headlines for one of the previous 30 UTC dates. Both
+  use the caller's authorized preference categories and optional publisher.
+  Search and focused-interest matching run in the ordinary article query.
+- Private `archive_fetches` rows cache coverage per day and feed. A short
+  lease coalesces duplicate requests and permits retry after an interruption.
+  The backend handles one archive request at a time per process. Publisher
+  calls run outside database transactions with bounded response sizes and a
+  source cooldown on failures. Publication reuses canonical URL and discovery
+  storage. Only exact UTC publication timestamps qualify. The private
+  `archived_day` marker keeps archive confirmations through the 30-day window.
 - Save is available on feed cards in every state and on summary details.
   `useSavedArticles.js` uses the bookmark API to store title, source, and URL in
   the database. Profile lists originals, supports removal, and can import prior

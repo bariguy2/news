@@ -17,7 +17,6 @@ from app.config import (
     AUTO_SUMMARY_LIMIT,
     COLLECTION_MODE,
     PIPELINE_CONCURRENCY,
-    RECENCY_WINDOW_HOURS,
     REFRESH_INTERVAL_MINUTES,
 )
 from app.db import DatabaseConnection, get_conn, write_transaction
@@ -215,14 +214,8 @@ def _run_pipeline_cycle(*, fetch_feeds: bool = True) -> None:
         style = _summary_style(conn) if fetch_feeds else None
 
         now = _utc_now()
-        cutoff = (now - timedelta(hours=RECENCY_WINDOW_HOURS)).isoformat()
-        purged_count = conn.execute(
-            """
-            DELETE FROM articles
-            WHERE COALESCE(published_at, fetched_at) < ?
-            """,
-            (cutoff,),
-        ).rowcount if fetch_feeds else 0
+        from app.ingest.storage import purge_articles
+        purged_count = purge_articles(conn, now, legacy=True) if fetch_feeds else 0
         if fetch_feeds:
             conn.commit()
 

@@ -1,7 +1,7 @@
 """Article and category API routes."""
 
 from typing import Literal
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 from uuid import uuid4
 
@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from pydantic import BaseModel, Field
 
 from app.db import get_conn, PostgresConnection
+from app.config import RECENCY_WINDOW_HOURS
 from app.feed_query import select_articles, select_publishers
 from app.ingest.schedule import parse_categories
 from app.interests import (
@@ -140,6 +141,11 @@ def list_articles(
         parameters.append(publisher_name)
     if published_from and published_to and published_from > published_to:
         raise HTTPException(status_code=422, detail="Start date must be on or before end date")
+    if published_on is None and published_from is None and published_to is None:
+        # Quantize the cutoff to retain shared page-cache hits between polls.
+        cutoff = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(hours=RECENCY_WINDOW_HOURS)
+        where.append("(archived_day IS NULL OR published_at >= ?)")
+        parameters.append(cutoff.isoformat())
     for day, operator in ((published_on, "="), (published_from, ">="), (published_to, "<=")):
         if day is not None:
             where.append(f"SUBSTR(published_at, 1, 10) {operator} ?")

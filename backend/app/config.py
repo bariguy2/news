@@ -21,6 +21,7 @@ if AUTH_MODE == "supabase" and (
     raise ValueError("Supabase authentication requires an HTTPS URL and publishable key")
 REFRESH_INTERVAL_MINUTES = 30
 RECENCY_WINDOW_HOURS = 48
+ARCHIVE_DAYS = 30
 PIPELINE_CONCURRENCY = max(1, min(8, int(os.environ.get("PIPELINE_CONCURRENCY", "3"))))
 AUTO_SUMMARY_LIMIT = max(0, int(os.environ.get("AUTO_SUMMARY_LIMIT", "0")))
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")

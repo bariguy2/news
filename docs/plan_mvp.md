@@ -155,6 +155,11 @@ These expose operation outcomes and known timings; they do not establish live
 availability, queue latency or the five-minute source-to-feed target. Acceptance
 for this addition remains tracked in AGENTS Current status.
 
+The calendar lets readers request missing headlines for one of the previous 30
+UTC dates. The pilot checks TechCrunch and NASA on demand and reuses saved
+results across readers, subject to each reader's filters. Expanded archive
+coverage and longer storage remain future decisions.
+
 The current data path is:
 
 `Selected-category concurrent RSS -> stored headlines -> category/interest-ranked REST feed -> requested extraction/AI -> saved summary/version`

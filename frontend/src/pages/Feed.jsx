@@ -5,6 +5,7 @@ import { formatRelativeTime } from '../time.js'
 import ArticleProgress from '../components/ArticleProgress.jsx'
 import ArticleBookmark from '../components/ArticleBookmark.jsx'
 import ArticleTags from '../components/ArticleTags.jsx'
+import ArticleCalendar, { formatPublicationDay } from '../components/ArticleCalendar.jsx'
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 import NewsLoading from '../components/NewsLoading.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
@@ -44,6 +45,7 @@ function Feed({ savedView }) {
   const [query, setQuery] = useState(() => view.current.search.trim())
   const [filters, setFilters] = useState(() => view.current.filters ?? DEFAULT_FILTERS)
   const [draftFilters, setDraftFilters] = useState(filters)
+  const [calendarOpen, setCalendarOpen] = useState(() => Boolean(view.current.calendarOpen))
   const [dateMode, setDateMode] = useState(() => {
     if (filters.publishedFrom && filters.publishedTo) return 'range'
     if (filters.publishedFrom) return 'from'
@@ -68,6 +70,7 @@ function Feed({ savedView }) {
   const [requesting, setRequesting] = useState({})
   const [requestErrors, setRequestErrors] = useState({})
   const refreshArticles = useRef(() => {})
+  const refreshAfterArchive = useCallback(() => refreshArticles.current(), [])
   const summaryUpdates = useRef({ revision: 0, articles: {} })
   const originalOpens = useRef(new Map())
   const listRef = useRef(null)
@@ -112,11 +115,22 @@ function Feed({ savedView }) {
     setSearch(value)
   }
 
-  function applyFilters(next) {
+  function applyFilters(next, draft = next) {
     resetReadingPosition()
     view.current.filters = next
     setFilters(next)
-    setDraftFilters(next)
+    setDraftFilters(draft)
+  }
+
+  function selectCalendarDate(publishedOn) {
+    const withDate = ({ publisher, sort }) => ({ publisher, sort, publishedOn })
+    setDateMode('on')
+    applyFilters(withDate(filters), withDate(draftFilters))
+  }
+
+  function toggleCalendar(open) {
+    view.current.calendarOpen = open
+    setCalendarOpen(open)
   }
 
   function rememberArticle(event, articleId) {
@@ -343,7 +357,8 @@ function Feed({ savedView }) {
         <p id="search-help">Search fetched stories in your selected categories, including available AI summaries.</p>
       </div>
 
-      <details className="feed-filters" open={hasFilters || filters.sort !== 'briefing' || undefined}
+      <details className="feed-filters"
+        open={Boolean(filters.publisher || filters.sort !== 'briefing' || (hasFilters && !calendarOpen)) || undefined}
         onToggle={(event) => { if (event.currentTarget.open) setPublisherReload((value) => value + 1) }}>
         <summary>Filter and sort articles{(hasFilters || filters.sort !== 'briefing') && ' (active)'}</summary>
         <form className="feed-filter-form" onSubmit={(event) => {
@@ -403,6 +418,12 @@ function Feed({ savedView }) {
         </form>
       </details>
 
+      <ArticleCalendar selectedDay={filters.publishedOn ?? ''}
+        hasDateRange={Boolean(filters.publishedFrom || filters.publishedTo)} open={calendarOpen}
+        publisher={filters.publisher} hasArticles={loading || error ? null : articles.length > 0}
+        onArchiveRefresh={refreshAfterArchive}
+        onToggle={toggleCalendar} onSelect={selectCalendarDate} />
+
       {loading && <NewsLoading />}
       {!loading && !error && articles.length === 0 && !narrowing && collectionStatus === 'fetching'
         && <NewsLoading collecting />}
@@ -419,7 +440,8 @@ function Feed({ savedView }) {
       {!loading && !error && articles.length === 0 && (narrowing || collectionStatus !== 'fetching') && (
         <section className="empty-state">
           <h2>{narrowing ? 'No matching stories' : hasDetailedInterests && collectionStatus === 'idle' ? 'News sources checked.' : 'No stories yet'}</h2>
-          <p>{hasFilters ? 'Try a different publisher or date, or clear your filters.' : query ? 'Try another keyword or clear your search.'
+          <p>{filters.publishedOn ? `No available articles match your briefing on ${formatPublicationDay(filters.publishedOn)} (UTC). Choose another day or select All dates.`
+            : hasFilters ? 'Try a different publisher or date, or clear your filters.' : query ? 'Try another keyword or clear your search.'
             : hasDetailedInterests ? emptyInterestMessage
             : 'No recent stories are available yet. We’ll keep checking for new headlines automatically.'}</p>
           {!narrowing && hasDetailedInterests && collectionStatus === 'idle'

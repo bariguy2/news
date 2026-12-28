@@ -66,7 +66,7 @@ class DatabaseTests(unittest.TestCase):
                           "feed_fetch_state", "feed_fetch_runs", "article_discoveries", "dashboard_workers",
                           "dashboard_requests", "dashboard_events", "dashboard_totals", "dashboard_actions",
                           "activity_sessions", "activity_views", "activity_events", "accounts",
-                          "account_preferences", "account_article_state", "bookmarks"}, tables)
+                          "account_preferences", "account_article_state", "bookmarks", "archive_fetches"}, tables)
         self.assertIn("idx_articles_published", indexes)
         self.assertIn("idx_articles_category", indexes)
         self.assertEqual(len(db.STARTER_FEEDS), len(feeds))
@@ -103,7 +103,7 @@ class DatabaseTests(unittest.TestCase):
         with sqlite3.connect(self.db_path, factory=db.ClosingConnection) as conn:
             conn.executescript(db.SCHEMA_PATH.read_text(encoding="utf-8"))
             for column in ('read_at', 'original_opened_at', 'summary_requested_at',
-                           'summary_request_id', 'requested_summary_style'):
+                           'summary_request_id', 'requested_summary_style', 'archived_day'):
                 conn.execute(f'ALTER TABLE articles DROP COLUMN {column}')
             conn.execute("INSERT INTO feeds (id, name, url, category) VALUES (99, 'Legacy', 'https://example.com/feed', 'Tech')")
             conn.execute("INSERT INTO articles (feed_id, url, title, source, category, fetched_at) VALUES (99, 'https://example.com/legacy', 'Legacy', 'Source', 'Tech', 'now')")
@@ -111,10 +111,10 @@ class DatabaseTests(unittest.TestCase):
         with db.get_conn() as conn:
             migrated = conn.execute("""
                 SELECT read_at, original_opened_at, summary_requested_at,
-                       summary_request_id, requested_summary_style
+                       summary_request_id, requested_summary_style, archived_day
                 FROM articles
             """).fetchone()
-            self.assertEqual((None, None, None, None, None), tuple(migrated))
+            self.assertEqual((None, None, None, None, None, None), tuple(migrated))
             conn.execute("UPDATE articles SET read_at = '2026-10-09T12:00:00+00:00'")
         db.init_db()
         with db.get_conn() as conn:

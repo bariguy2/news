@@ -189,6 +189,32 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Calendar archive pilot (2026-12-05)
+
+The calendar offers an explicit lookup for the previous 30 UTC dates using
+TechCrunch and NASA, scoped by enabled feeds, saved categories and publisher.
+Lookups save deduplicated headlines through the 30-day window and report
+coverage separately from article matches. The normal RSS schedule and explicit
+summary requests retain their existing roles. Archive fetch status is shared by
+day and source, with cooldown and idempotent startup schema changes on both
+databases. Public publisher endpoints returned dated records in a spot check.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| On-demand calendar archive | Working tree based on `e02fa5b` | Passing SQLite/PostgreSQL jobs and Chrome E2E for explicit fetch, exact date, shared reuse, retention, filters and limited coverage. | Python, JavaScript, JSX, CSS and whitespace checks passed. SQLite schema reapplied in memory. Full application and browser verification awaits GitHub CI. |
+
+### Briefing article calendar (2026-12-04)
+
+The briefing has a collapsible UTC month calendar. Selecting a day updates the
+existing headline list through the publication date filter and retains search,
+publisher, and sort choices. Today selects the current UTC day and All dates
+clears date filters. The selected day and open panel survive summary navigation.
+Calendar browsing uses retained headlines and the existing result limit.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Article calendar | Working tree based on `e02fa5b` | Verify Chrome E2E for UTC day selection, keyboard navigation, narrow layout, empty days, and returning from an article. | JSX, JavaScript, CSS and whitespace checks pass. `frontend/e2e/article-calendar.spec.js` added. GitHub CI pending. |
+
 ### Backend and frontend CI repair (2026-11-10)
 
 On `5477a8b`, [push run 42758577668](https://github.com/bariguy2/news/actions/runs/42758577668)
