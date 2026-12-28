@@ -362,6 +362,8 @@ h1 {
 .feed-heading .eyebrow { margin-bottom: 0.5rem; }
 .feed-header .lede { max-width: 48rem; margin-bottom: 0; font-size: 1rem; line-height: 1.6; }
 
+.profile-dropdown { position: relative; flex: 0 0 auto; }
+
 .profile-button {
   display: grid;
   place-items: center;
@@ -376,8 +378,48 @@ h1 {
   cursor: pointer;
 }
 
-.profile-button:hover { border-color: var(--forest); background: #edf2ed; }
+.profile-button:hover,
+.profile-button[aria-expanded="true"] { border-color: var(--forest); background: #edf2ed; }
 .profile-button:focus-visible { outline: 3px solid rgb(184 71 43 / 35%); outline-offset: 3px; }
+
+.profile-dropdown-options {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 5;
+  width: max-content;
+  min-width: 11rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--paper);
+  box-shadow: 0 0.75rem 1.75rem rgb(23 34 29 / 12%);
+}
+
+.profile-dropdown-options ul { margin: 0; padding: 0; list-style: none; }
+.profile-dropdown-options :is(a, button, summary) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.55rem;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.profile-dropdown-options :is(a, button, summary):hover { background: #edf2ed; }
+.profile-dropdown-options :is(a, button, summary):focus-visible { outline: 2px solid var(--forest); outline-offset: -2px; }
+.profile-dropdown-options summary::after { content: ''; margin-left: 1rem; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.profile-dropdown-options details[open] summary::after { transform: rotate(225deg); }
+.profile-dropdown-options p { max-width: 14rem; padding: 0 0.75rem 0.75rem; margin: 0; font-size: 0.85rem; line-height: 1.5; }
+.profile-dropdown-options li:has(button) { border-top: 1px solid var(--line); }
 
 .feed-header h1 {
   margin-bottom: 0;
@@ -846,7 +888,7 @@ h1 {
   color: var(--ink);
   font: inherit;
 }
-.auth-actions, .profile-account { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.auth-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
 .profile-import { margin-top: 1.25rem; }
 .story-bookmark-hint {
   position: absolute;

@@ -13,6 +13,37 @@ beforeEach(() => {
 })
 afterEach(() => vi.clearAllMocks())
 
+const initial = {
+  selected_categories: ['Sports'],
+  focused_interests: { Sports: { topics: ['Basketball'], teams: { Basketball: ['Toronto Raptors'] } } },
+  summary_style: { tone: 'analytical', length: 'brief', format: 'mixed' },
+}
+
+it('edits existing interests without resetting summary style', async () => {
+  render(<MemoryRouter><Onboarding mode="interests" initial={initial} onComplete={vi.fn()} /></MemoryRouter>)
+  expect(await screen.findByRole('checkbox', { name: 'Sports' })).toBeChecked()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tech' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(screen.getByRole('checkbox', { name: 'Toronto Raptors' })).toBeChecked()
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(updatePreferences).toHaveBeenCalledWith(
+    ['Sports', 'Tech'], initial.focused_interests, initial.summary_style))
+})
+
+it('retains interests and retries settings without losing edits', async () => {
+  updatePreferences.mockRejectedValueOnce(new Error())
+  const complete = vi.fn()
+  render(<MemoryRouter><Onboarding mode="settings" initial={initial} onComplete={complete} /></MemoryRouter>)
+  expect(screen.getByRole('radio', { name: 'Analytical' })).toBeChecked()
+  fireEvent.click(screen.getByRole('radio', { name: 'Neutral' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/could not be saved/)
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(complete).toHaveBeenCalledTimes(1))
+  expect(updatePreferences).toHaveBeenLastCalledWith(['Sports'], initial.focused_interests,
+    { ...initial.summary_style, tone: 'neutral' })
+})
+
 async function start(categories = ['Business', 'Sports'], onComplete = vi.fn()) {
   render(<MemoryRouter><Onboarding onComplete={onComplete} /></MemoryRouter>)
   for (const category of categories) fireEvent.click(await screen.findByRole('checkbox', { name: category }))

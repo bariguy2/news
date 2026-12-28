@@ -189,6 +189,16 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Profile dropdown
+
+Profile opens Saved Articles, Manage Interests and Settings. Connected Services
+describes planned integrations. Sign Out moved from Saved Articles to the menu
+for signed-in readers. Escape returns focus to the icon.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Profile dropdown | Working tree based on `bdfe793` | Passing frontend and Chrome CI for preference edits, sign-out errors, keyboard navigation, dismissal, narrow layout and saved articles. | Regression coverage added. GitHub CI pending. |
+
 ### Calendar archive pilot (2026-12-05)
 
 The calendar offers an explicit lookup for the previous 30 UTC dates using

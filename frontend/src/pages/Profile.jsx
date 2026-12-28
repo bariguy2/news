@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import useSavedArticles from '../useSavedArticles.js'
 import { trackActivity } from '../activity.js'
 import { useState } from 'react'
-import { authClient } from '../auth.js'
 import { saveBookmark } from '../api.js'
 
 export default function Profile({ user }) {
@@ -30,17 +29,6 @@ export default function Profile({ user }) {
     }
   }
 
-  async function signOut() {
-    setBusy(true)
-    try {
-      const { error } = await authClient.auth.signOut({ scope: 'local' })
-      if (error) throw error
-    } catch {
-      setActionError('Could not sign out. Please try again.')
-      setBusy(false)
-    }
-  }
-
   return (
     <main className="feed-page">
       <Link className="back-link" to="/feed"><span aria-hidden="true">←</span> Your briefing</Link>
@@ -48,10 +36,6 @@ export default function Profile({ user }) {
         <p className="eyebrow">Profile</p>
         <h1>Saved articles</h1>
         <p className="lede">Articles you save are kept {user ? 'in your account' : 'in the database'}.</p>
-        {user && <div className="profile-account">
-          <p>{user.email}</p>
-          <button className="secondary-button" disabled={busy} onClick={signOut}>Sign out</button>
-        </div>}
         {legacy && <div className="profile-import">
           <p>You have bookmarks saved in this browser. Import them {user ? 'into this account' : 'into the database'}?</p>
           <button className="secondary-button" disabled={busy} onClick={importLegacy}>

@@ -94,8 +94,13 @@ function SignedInApp({ user }) {
       />
       <Route
         path="/feed"
-        element={preferences.onboarded ? <Feed savedView={feedView} /> : <Navigate to="/onboarding" replace />}
+        element={preferences.onboarded ? <Feed savedView={feedView} user={user} /> : <Navigate to="/onboarding" replace />}
       />
+      {preferences.onboarded && ['interests', 'settings'].map((mode) => (
+        <Route key={mode} path={`/profile/${mode}`} element={
+          <Onboarding key={mode} mode={mode} initial={preferences} user={user} onComplete={setPreferences} />
+        } />
+      ))}
       <Route
         path="/profile"
         element={preferences.onboarded ? <Profile user={user} /> : <Navigate to="/onboarding" replace />}

@@ -203,10 +203,16 @@ for recorded implementation evidence, not current runtime health.
   `archived_day` marker keeps archive confirmations through the 30-day window.
 - Save is available on feed cards in every state and on summary details.
   `useSavedArticles.js` uses the bookmark API to store title, source, and URL in
-  the database. Profile lists originals, supports removal, and can import prior
-  browser bookmarks. Account mode isolates bookmarks by account, while local
+  the database. The briefing's Profile dropdown links **Saved Articles** to
+  the existing `/profile` route. That page lists originals, supports removal,
+  and can import prior browser bookmarks. Account mode isolates bookmarks by account, while local
   mode shares one list. Saved links survive article retention;
   backend details still require an existing completed article.
+- The Profile menu opens the onboarding controls in edit mode at
+  `/profile/interests` and `/profile/settings`. Both submit the full preferences
+  payload, retaining the other section. Settings displays the account email or
+  local mode. Sign Out ends the current device session from the menu.
+  Connected Services is informational and requests no provider access.
 - Initial feed requests show NewsLoading. An empty unsearched list checks
   collection status; fetching, idle with no interest matches, unavailable, and
   failed polls remain distinct. Existing cards stay visible during background

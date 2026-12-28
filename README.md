@@ -511,9 +511,13 @@ This shares the same single-user persistence and retention as summary reads.
 Earlier original opens were not captured separately and cannot be backfilled.
 
 Use **Save** on any feed card or summary detail to retain its title, publisher,
-and original URL in this browser. **Profile** opens the saved list with original
-links and Remove controls. Bookmarks survive feed retention but do not preserve
-summary text or sync across devices. They do not change summary/source read state.
+and original URL. Open the **Profile** dropdown in the briefing and select
+**Saved Articles** to see the list, follow original links, or remove bookmarks.
+Use **Manage Interests** for categories, topics and teams. **Settings** shows
+the active profile and edits summary style. **Connected Services** lists planned
+integrations. Signed-in readers can **Sign Out** on this device from the menu.
+Bookmarks survive feed retention and keep the original link. Summary text and
+read indicators are stored separately.
 
 Opening an unread summary plays the onboarding-style typing effect in both
 Facts and Analysis at the same time. Each section has its own duration.

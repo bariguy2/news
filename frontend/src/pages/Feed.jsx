@@ -8,6 +8,7 @@ import ArticleTags from '../components/ArticleTags.jsx'
 import ArticleCalendar, { formatPublicationDay } from '../components/ArticleCalendar.jsx'
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 import NewsLoading from '../components/NewsLoading.jsx'
+import ProfileDropdown from '../components/ProfileDropdown.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
 import useSavedArticles from '../useSavedArticles.js'
 
@@ -36,7 +37,7 @@ function StoryCardContent({ article }) {
 }
 
 
-function Feed({ savedView }) {
+function Feed({ savedView, user }) {
   const localView = useRef({ search: '', position: null })
   const view = savedView ?? localView
   const [articles, setArticles] = useState([])
@@ -327,13 +328,7 @@ function Feed({ savedView }) {
             <p className="eyebrow">Local news</p>
             <h1>Your briefing</h1>
           </div>
-          <Link to="/profile" className="profile-button" aria-label="Profile" title="Profile and saved articles">
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
-              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-              <circle cx="12" cy="8" r="3.5" />
-              <path d="M5 20a7 7 0 0 1 14 0" />
-            </svg>
-          </Link>
+          <ProfileDropdown user={user} />
         </div>
         <p className="lede">Choose a story to summarize. Ready summaries are saved for everyone to read.</p>
         {categories.length > 0 && (
