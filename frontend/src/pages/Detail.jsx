@@ -9,6 +9,7 @@ import ArticleTags from '../components/ArticleTags.jsx'
 import ArticleBookmark from '../components/ArticleBookmark.jsx'
 import useSavedArticles from '../useSavedArticles.js'
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
+import CalendarFollowUp from '../components/CalendarFollowUp.jsx'
 
 function SummarySections({ facts, impact }) {
   return <>
@@ -156,6 +157,7 @@ function Detail() {
         <OriginalSourceLink key={`original-${id}`} article={article} onSaved={handleOriginalOpened} className="source-link">
           <span>Read full article at {article.source}</span> <span aria-hidden="true">↗</span>
         </OriginalSourceLink>
+        <CalendarFollowUp key={id} article={article} />
       </article>
     </main>
   )

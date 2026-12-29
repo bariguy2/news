@@ -6,8 +6,6 @@ function message(status, hasArticles) {
   switch (status.state) {
     case 'outside_window': return 'Archive fetches cover the past 30 UTC dates.'
     case 'unavailable': return 'Archive coverage is unavailable for your selected categories or publisher.'
-    case 'ready':
-    case 'fetching': return 'Fetching archived articles…'
     case 'checked':
       return hasArticles !== false
         ? `Archive sources checked: ${sources}.`
@@ -42,6 +40,7 @@ export default function ArchiveLookup({ day, publisher, hasArticles, onRefresh, 
         if (document.hidden) { paused = true; return }
         if (result.can_fetch && result.state !== 'fetching' && !submitted) {
           submitted = true
+          onChecking(true)
           setStatus({ ...result, state: 'fetching' })
           result = await requestArchive(day, publisher)
           if (!active) return
@@ -84,9 +83,12 @@ export default function ArchiveLookup({ day, publisher, hasArticles, onRefresh, 
     }
   }, [day, publisher, attempt, onRefresh, onChecking])
 
+  // The feed owns the shared loading panel through the final list refresh.
+  if (!error && (!status || status.state === 'fetching')) return null
+
   return (
     <div className="article-calendar-archive">
-      <p role="status">{error || (status ? message(status, hasArticles) : 'Checking archive coverage…')}</p>
+      <p role="status">{error || message(status, hasArticles)}</p>
       {(error || (status?.state === 'limited' && status.can_fetch)) && (
         <button type="button" className="secondary-button" onClick={() => {
           setError('')

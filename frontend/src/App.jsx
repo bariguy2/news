@@ -5,6 +5,7 @@ import Detail from './pages/Detail.jsx'
 import Feed from './pages/Feed.jsx'
 import Onboarding from './pages/Onboarding.jsx'
 import Profile from './pages/Profile.jsx'
+import { CalendarProvider, ConnectedServices } from './components/CalendarFollowUp.jsx'
 import NewsLoading from './components/NewsLoading.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import ActivityNotice from './components/ActivityNotice.jsx'
@@ -84,7 +85,9 @@ function SignedInApp({ user }) {
   const defaultRoute = preferences.onboarded ? '/feed' : '/onboarding'
 
   return (
+    <CalendarProvider reader={user?.id ?? 'local'}>
     <Routes>
+      {preferences.onboarded && <Route path="/profile/services" element={<ConnectedServices />} />}
       <Route path="/" element={<Navigate to={defaultRoute} replace />} />
       <Route
         path="/onboarding"
@@ -111,6 +114,7 @@ function SignedInApp({ user }) {
       />
       <Route path="*" element={<Navigate to={defaultRoute} replace />} />
     </Routes>
+    </CalendarProvider>
   )
 }
 

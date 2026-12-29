@@ -189,6 +189,16 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Calendar date grid
+
+Calendar buttons show dates only. Reading counts remain on the selected day's
+filters. Date selection uses the briefing loading panel through archive refresh,
+with placeholders only while no stories are displayed.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Calendar date grid | Working tree based on `784f256` | Passing frontend and Chrome CI for date-only buttons, reading filters, loading panel, retries and delayed article responses. | Extended calendar coverage. CI uninspected. |
+
 ### Automatic calendar and reading progress (2026-12-28)
 
 Supersedes the explicit lookup pilot below. Dated RSS stories join the 30-day
@@ -201,10 +211,19 @@ No installed dependency changes, live migrations, services or publisher calls.
 | --- | --- | --- | --- |
 | Calendar and history | Working tree based on 790ac1f | Passing backend, frontend, build and Chrome CI plus isolated PostgreSQL migration and counts checks | Python and JS/JSX syntax and whitespace checks passed. No CI run for this tree. Live coverage and storage growth unmeasured. |
 
+### Google Calendar follow-ups
+
+Summary and saved article actions open a reviewable draft or add a timed event
+to an app-created calendar during an optional Google session.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Calendar follow-ups | Working tree based on `790ac1f` | Passing frontend and Chrome CI plus authorized Google draft, consent, save, calendar reuse and session expiry checks. | Regression coverage added. CI uninspected. Direct live verification awaits a Google web client ID. |
+
 ### Profile dropdown
 
 Profile opens Saved Articles, Manage Interests and Settings. Connected Services
-describes planned integrations. Sign Out moved from Saved Articles to the menu
+offers Google Calendar setup. Sign Out moved from Saved Articles to the menu
 for signed-in readers. Escape returns focus to the icon.
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |

@@ -75,11 +75,14 @@ function Feed({ savedView, user }) {
   const [requestErrors, setRequestErrors] = useState({})
   const refreshArticles = useRef(() => {})
   const [checkingArchive, setCheckingArchive] = useState(false)
+  const [refreshingArchive, setRefreshingArchive] = useState(false)
+  const pendingDay = loading || checkingArchive || refreshingArchive
   const [calendarRevision, setCalendarRevision] = useState(0)
   const [progress, setProgress] = useState(null)
   const daily = progress?.[filters.publishedOn]
   const totals = daily && { all: daily.total, read: daily.read, unread: daily.total - daily.read }
   const refreshAfterArchive = useCallback(() => {
+    setRefreshingArchive(true)
     setCalendarRevision((value) => value + 1)
     setPublisherReload((value) => value + 1)
     refreshArticles.current()
@@ -216,6 +219,7 @@ function Feed({ savedView, user }) {
     let refreshQueued = false
     let hasArticles = false
     let needsInitialLoad = true
+    setRefreshingArchive(false)
     setLoading(true)
     setCollectionStatus('idle')
     setError('')
@@ -292,6 +296,7 @@ function Feed({ savedView, user }) {
             refreshQueued = false
             loadArticles(selectedCategories)
           } else {
+            setRefreshingArchive(false)
             schedulePoll(selectedCategories)
           }
         }
@@ -312,6 +317,7 @@ function Feed({ savedView, user }) {
         await loadArticles(preferences.selected_categories)
       } catch {
         if (active) {
+          setRefreshingArchive(false)
           setError('Your briefing could not be loaded.')
           setLoading(false)
         }
@@ -433,7 +439,8 @@ function Feed({ savedView, user }) {
 
       <ArticleCalendar selectedDay={filters.publishedOn ?? ''}
         hasDateRange={Boolean(filters.publishedFrom || filters.publishedTo)} open={calendarOpen}
-        publisher={filters.publisher} hasArticles={loading || error ? null : articles.length > 0}
+        publisher={filters.publisher}
+        hasArticles={pendingDay || error || filters.reading ? null : articles.length > 0}
         query={query} revision={calendarRevision} onProgress={setProgress} onChecking={setCheckingArchive}
         onArchiveRefresh={refreshAfterArchive}
         onToggle={toggleCalendar} onSelect={selectCalendarDate} />
@@ -441,7 +448,7 @@ function Feed({ savedView, user }) {
       {filters.publishedOn && (
         <div className="reading-filters" role="group" aria-label="Reading status">
           {['all', 'unread', 'read'].map((mode) => {
-            const count = totals?.[mode] ?? (progress && articles.length === 0 && !filters.reading ? 0 : null)
+            const count = totals?.[mode]
             return <button key={mode} type="button" aria-pressed={(filters.reading ?? 'all') === mode}
               onClick={() => {
                 const { reading, limit, ...base } = filters
@@ -452,8 +459,10 @@ function Feed({ savedView, user }) {
           })}
         </div>
       )}
-      {loading && <NewsLoading />}
-      {!loading && !error && articles.length === 0 && !narrowing && collectionStatus === 'fetching'
+      {pendingDay && !error && <NewsLoading
+        dateLabel={filters.publishedOn && formatPublicationDay(filters.publishedOn)}
+        showPreview={loading || articles.length === 0} />}
+      {!pendingDay && !error && articles.length === 0 && !narrowing && collectionStatus === 'fetching'
         && <NewsLoading collecting />}
 
       {!loading && error && (
@@ -465,7 +474,7 @@ function Feed({ savedView, user }) {
         </div>
       )}
 
-      {!loading && !error && !checkingArchive && articles.length === 0 && (narrowing || collectionStatus !== 'fetching') && (
+      {!pendingDay && !error && articles.length === 0 && (narrowing || collectionStatus !== 'fetching') && (
         <section className="empty-state">
           <h2>{narrowing ? 'No matching stories' : hasDetailedInterests && collectionStatus === 'idle' ? 'News sources checked.' : 'No stories yet'}</h2>
           <p>{filters.reading ? `No ${filters.reading} stories for this date. Select All to see every match.`

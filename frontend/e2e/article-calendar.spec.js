@@ -69,7 +69,9 @@ test('calendar shows articles from the selected UTC day and restores it after re
   await yesterday.press('Enter')
   await expect(yesterday).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('heading', { name: recent.title })).toHaveCount(0)
-  await expect(yesterday).toHaveAttribute('title', '1 stored, 0 unread')
+  await expect(yesterday).toHaveText('3')
+  await expect(yesterday).not.toHaveAttribute('title')
+  await expect(yesterday).not.toHaveAttribute('aria-description')
   await page.getByRole('button', { name: 'Unread (0)' }).click()
   await expect(page.getByText(/No unread stories/)).toBeVisible()
   await page.getByRole('button', { name: 'All (1)' }).click()
@@ -104,15 +106,19 @@ test('automatically fetches an older day and reuses its stored headlines', async
   let requests = 0
   let finishFetch
   const fetchGate = new Promise((resolve) => { finishFetch = resolve })
+  let finishList
+  const listGate = new Promise((resolve) => { finishList = resolve })
   await page.route('**/api/preferences', (route) => route.fulfill({ json: {
     onboarded: true, selected_categories: ['Tech'],
   } }))
   await page.route('**/api/bookmarks', (route) => route.fulfill({ json: [] }))
   await page.route('**/api/publishers', (route) => route.fulfill({ json: ['TechCrunch'] }))
   await page.route('**/api/collection-status', (route) => route.fulfill({ json: { status: 'idle' } }))
-  await page.route((url) => url.pathname === '/api/articles', (route) => route.fulfill({ json:
-    fetched && new URL(route.request().url()).searchParams.get('published_on') === '2026-11-05' ? [article] : [],
-  }))
+  await page.route((url) => url.pathname === '/api/articles', async (route) => {
+    const match = fetched && new URL(route.request().url()).searchParams.get('published_on') === '2026-11-05'
+    if (match) await listGate
+    await route.fulfill({ json: match ? [article] : [] })
+  })
   await page.route('**/api/calendar*', (route) => route.fulfill({ json: fetched
     ? { '2026-11-05': { total: 1, read: 0 } } : {} }))
   await page.route('**/api/archive/2026-11-05', async (route) => {
@@ -127,15 +133,30 @@ test('automatically fetches an older day and reuses its stored headlines', async
   await page.getByText('Article calendar', { exact: true }).click()
   await page.getByRole('button', { name: 'Previous month' }).click()
   const day = page.getByRole('button', { name: 'Thursday, November 5, 2026' })
+  await expect(day).toHaveText('5')
   await day.click()
   const fetchButton = page.getByRole('button', { name: 'Fetch articles', exact: true })
   try {
-    await expect(page.getByText('Fetching archived articles…')).toBeVisible()
+    const panel = page.getByRole('region', { name: 'News loading' })
+    await expect(panel).toHaveCount(1)
+    await expect(panel.getByRole('heading', { name: 'Fetching articles' })).toBeVisible()
+    await expect(panel).toContainText('Thursday, November 5, 2026 (UTC)')
+    await expect(panel.locator('.news-loading-spinner')).toBeVisible()
+    await expect(panel.locator('.news-loading-card')).toHaveCount(3)
+    await expect(day).toHaveText('5')
+    await expect(page.getByRole('button', { name: 'All (0)' })).toHaveCount(0)
     await expect(fetchButton).toHaveCount(0)
+    finishFetch()
+    await expect(page.getByRole('button', { name: 'Unread (1)', exact: true })).toBeVisible()
+    await expect(panel).toBeVisible()
+    await expect(page.getByText('No matching stories')).toHaveCount(0)
+    await expect(day).toHaveText('5')
   } finally {
     finishFetch()
+    finishList()
   }
   await expect(page.getByRole('heading', { name: article.title })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'News loading' })).toHaveCount(0)
   await expect(page.getByText('Archive sources checked: TechCrunch.')).toBeVisible()
   await page.reload()
   await page.getByText('Article calendar', { exact: true }).click()

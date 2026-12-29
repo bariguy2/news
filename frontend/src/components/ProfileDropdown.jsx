@@ -59,12 +59,7 @@ export default function ProfileDropdown({ user }) {
           <li><Link to="/profile" onClick={() => setOpen(false)}>Saved Articles</Link></li>
           <li><Link to="/profile/interests">Manage Interests</Link></li>
           <li><Link to="/profile/settings">Settings</Link></li>
-          <li>
-            <details>
-              <summary>Connected Services</summary>
-              <p>Gmail and Google Calendar connections are planned. Neither is available yet.</p>
-            </details>
-          </li>
+          <li><Link to="/profile/services">Connected Services</Link></li>
           {user && <li>
             <button type="button" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign Out'}</button>
             {error && <p role="alert">{error}</p>}

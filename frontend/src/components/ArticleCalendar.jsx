@@ -16,15 +16,17 @@ export default function ArticleCalendar({ selectedDay, hasDateRange, open, onTog
   publisher, hasArticles, onArchiveRefresh, query, revision, onProgress, onChecking }) {
   const [days, setDays] = useState(null)
   const [failed, setFailed] = useState(false)
-  const showProgress = open || Boolean(selectedDay)
+  const showProgress = Boolean(selectedDay)
+  useEffect(() => {
+    setDays(null)
+    onProgress(null)
+    setFailed(false)
+  }, [showProgress, query, publisher, onProgress])
   useEffect(() => {
     if (!showProgress) return
     let active = true
     let timer
     let running = false
-    setDays(null)
-    onProgress(null)
-    setFailed(false)
     async function update() {
       if (!active || running || document.hidden) return
       running = true
@@ -54,7 +56,6 @@ export default function ArticleCalendar({ selectedDay, hasDateRange, open, onTog
     }
   }, [showProgress, query, publisher, revision, onProgress])
   const today = new Date().toISOString().slice(0, 10)
-  const earliest = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(selectedDay) && selectedDay >= '0001-01-01'
     ? selectedDay : today
   const [browsing, setBrowsing] = useState(null)
@@ -109,22 +110,13 @@ export default function ArticleCalendar({ selectedDay, hasDateRange, open, onTog
             {Array.from({ length: numberOfDays }, (_, index) => {
               const day = index + 1
               const date = month + '-' + String(day).padStart(2, '0')
-              const counts = days?.[date]
-              const inWindow = date >= earliest && date <= today
-              const unread = counts && counts.total - counts.read
-              const description = counts
-                ? `${counts.total} stored, ${unread} unread`
-                : days && inWindow ? 'No stored matches. Coverage may be incomplete.' : undefined
               return (
                 <button key={date} type="button" className="article-calendar-day" data-day={day}
-                  aria-label={formatPublicationDay(date)} aria-description={description} title={description} aria-pressed={date === selectedDay}
+                  aria-label={formatPublicationDay(date)} aria-pressed={date === selectedDay}
                   aria-current={date === today ? 'date' : undefined} tabIndex={date === tabDate ? 0 : -1}
                   onFocus={() => setFocusedDate(date)} onKeyDown={(event) => moveFocus(event, day)}
                   onClick={() => selectDate(date)}>
                   {day}
-                  {days && inWindow && <span aria-hidden="true" className="day-progress">
-                    {counts ? unread ? '●' : '✓' : '–'}
-                  </span>}
                 </button>
               )
             })}
@@ -133,8 +125,6 @@ export default function ArticleCalendar({ selectedDay, hasDateRange, open, onTog
             <button type="button" className="secondary-button" onClick={() => selectDate(today)}>Today</button>
             <button type="button" className="secondary-button" onClick={() => selectDate('')}>All dates</button>
           </div>
-          <p className="article-calendar-note">● Unread · ✓ All read · – No stored matches</p>
-          <p className="article-calendar-note">Opening a summary or original counts as read.</p>
           <p className="article-calendar-note">UTC dates · Today and the previous 30 days. Coverage may be incomplete.</p>
           {failed && <p role="status">Reading counts unavailable. We’ll check again automatically.</p>}
         </div>}

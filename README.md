@@ -419,8 +419,8 @@ readers whose interests match. Summaries are generated when requested.
 The calendar names the sources checked and distinguishes incomplete coverage
 from no matching headlines. A source archive can differ from its recent RSS feed.
 
-Calendar symbols show unread stories, all stored matches opened, or no stored
-matches. Select **All**, **Unread** or **Read** for a day. Counts include all
+The calendar grid shows dates only. Select **All**, **Unread** or **Read**
+below the calendar for the selected day. Counts include all
 matching stories, even beyond the first 50. Use **Show more articles** for more.
 Opening a summary or the original counts as read once. The badges remain separate.
 Local and account history survive article expiry and feed resets by exact URL.
@@ -473,6 +473,8 @@ existing 50-result limit, so matches outside the latest 50 stories can appear.
 Extracted full article text is not searched or returned.
 
 The briefing shows an animated loading screen while its first request is pending.
+Selecting a date uses the same panel with **Fetching articles** and the UTC date.
+Stored stories replace the placeholders while archive checks continue.
 If the list is empty and selected sources are queued or fetching, **Gathering
 your headlines** stays visible with placeholder cards until stories arrive.
 The existing five-second empty-feed poll checks both articles and collection
@@ -521,10 +523,26 @@ Use **Save** on any feed card or summary detail to retain its title, publisher,
 and original URL. Open the **Profile** dropdown in the briefing and select
 **Saved Articles** to see the list, follow original links, or remove bookmarks.
 Use **Manage Interests** for categories, topics and teams. **Settings** shows
-the active profile and edits summary style. **Connected Services** lists planned
-integrations. Signed-in readers can **Sign Out** on this device from the menu.
+the active profile and edits summary style. **Connected Services** offers
+Google Calendar setup. Signed-in readers can **Sign Out** on this device from the menu.
 Bookmarks survive feed retention and keep the original link. Summary text and
 read indicators are stored separately.
+
+**Google Calendar follow-ups** are available from a summary or saved article.
+Choose **Follow up**, set a future local time and open a 15-minute draft.
+Select the calendar and reminder in Google and save there. The draft URL
+includes the headline, publisher and original URL, which can appear in browser history.
+
+For optional direct creation, enable the Google Calendar API in a Google Cloud
+project, configure the OAuth consent audience and test users, and create a Web
+application OAuth client with the exact frontend JavaScript origin (for example
+`http://localhost:5173`). Set `VITE_GOOGLE_CLIENT_ID` in `frontend/.env` to the
+public client ID only and restart Vite. Never put a client secret in Vite.
+Use **Profile → Connected Services → Connect Google Calendar**. The first direct
+save creates **News Follow-ups** with events requesting a 10-minute popup reminder.
+End session, reload, sign out or token expiry clears the tab connection. This
+leaves events and the Google grant intact. Revoke access in your Google Account.
+Another browser or cleared site storage may result in a new follow-up calendar.
 
 Opening an unread summary plays the onboarding-style typing effect in both
 Facts and Analysis at the same time. Each section has its own duration.

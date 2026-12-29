@@ -196,8 +196,10 @@ for recorded implementation evidence, not current runtime health.
   UTC dates by publication day (total and read). Saved categories, detailed
   interests, publisher and q apply before counting. Missing days have no stored
   matches and do not imply complete publisher coverage. The browser reads counts
-  while the calendar or a day is active and refreshes them after source opens
-  and archive retrieval. GET /api/articles accepts reading=all|read|unread
+  only while a day is selected and refreshes them after source opens
+  and archive retrieval. Missing counts remain unknown. The feed defers empty
+  results until the post-archive article request settles. Counts appear only
+  on the reading filters. GET /api/articles accepts reading=all|read|unread
   before ranking and limits. Either open counts once. Personal filtered pages
   bypass shared caching. Local opens mirror to local_article_state by exact URL
   at startup and on writes, restored during RSS and archive ingestion. Both this
@@ -226,8 +228,17 @@ for recorded implementation evidence, not current runtime health.
   `/profile/interests` and `/profile/settings`. Both submit the full preferences
   payload, retaining the other section. Settings displays the account email or
   local mode. Sign Out ends the current device session from the menu.
-  Connected Services is informational and requests no provider access.
-- Initial feed requests show NewsLoading. An empty unsearched list checks
+  Connected Services at `/profile/services` loads Google Identity Services only
+  when configured. The OAuth token stays in the reader's in-memory provider.
+  OpenID and email identify the calendar account. The calendar.app.created
+  scope limits event management to app-created calendars. Browser storage
+  maps OAuth client, reader and Google user IDs to a calendar ID for reuse.
+  Follow-ups send only headline, publisher, original URL and event settings.
+  Without a connection, readers can open a Google Calendar draft. Neither path
+  changes bookmarks, source-open timestamps or article archive filters.
+- Initial feed requests and calendar lookups share NewsLoading. The date panel
+  stays through archive retrieval and the list refresh. Stored results replace
+  placeholders as soon as available. An empty unsearched list checks
   collection status; fetching, idle with no interest matches, unavailable, and
   failed polls remain distinct. Existing cards stay visible during background
   polling. A successful collection does not guarantee a narrow-interest match.

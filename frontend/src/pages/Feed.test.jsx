@@ -307,13 +307,16 @@ describe('feed polling', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Monday, November 2, 2026' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(400) })
     expect(requestArchive).toHaveBeenCalledExactlyOnceWith('2026-11-02', '')
+    expect(screen.queryByRole('region', { name: 'News loading' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Retry archive fetch' }))
+    expect(screen.getByRole('heading', { name: 'Fetching articles' })).toBeVisible()
     await act(async () => { await vi.advanceTimersByTimeAsync(400) })
     expect(requestArchive).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('button', { name: 'Retry archive fetch' })).toBeNull()
   })
 
   it('removes a confirmed original open from Unread even when a poll is stale', async () => {
+    vi.setSystemTime(new Date('2026-11-04T12:00:00Z'))
     const day = '2026-11-01'
     const article = { id: 91, title: 'Stored story', source: 'TechCrunch', category: 'Tech',
       summary_status: 'unrequested', url: 'https://example.com/stored', published_at: day + 'T00:00:00Z' }
@@ -323,6 +326,9 @@ describe('feed polling', () => {
     render(<MemoryRouter><Feed savedView={savedView} /></MemoryRouter>)
     await act(async () => {})
     expect(screen.getByText('Stored story')).toBeVisible()
+    const panel = screen.getByRole('region', { name: 'News loading' })
+    expect(panel).toHaveTextContent('Fetching articles')
+    expect(panel.querySelector('.news-loading-preview')).toBeNull()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Unread/ })) })
     expect(getArticles).toHaveBeenLastCalledWith(['Tech'], '', expect.objectContaining({
       publishedOn: day, reading: 'unread',

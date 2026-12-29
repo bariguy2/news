@@ -416,8 +416,11 @@ h1 {
 }
 .profile-dropdown-options :is(a, button, summary):hover { background: #edf2ed; }
 .profile-dropdown-options :is(a, button, summary):focus-visible { outline: 2px solid var(--forest); outline-offset: -2px; }
-.profile-dropdown-options summary::after { content: ''; margin-left: 1rem; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.profile-dropdown-options details[open] summary::after { transform: rotate(225deg); }
+.calendar-follow-up { margin-top: 1rem; border-top: 1px solid var(--line); }
+.calendar-follow-up summary { cursor: pointer; padding: 0.85rem 0; color: var(--forest); font-weight: 700; }
+.calendar-follow-up form { font-size: 0.94rem; line-height: 1.5; overflow-wrap: anywhere; }
+.calendar-follow-up label { display: grid; gap: 0.4rem; font-weight: 650; }
+.calendar-follow-up input { min-width: 0; width: min(100%, 18rem); padding: 0.6rem; background: var(--paper); border: 1px solid var(--line); border-radius: 0.5rem; font: inherit; color: inherit; }
 .profile-dropdown-options p { max-width: 14rem; padding: 0 0.75rem 0.75rem; margin: 0; font-size: 0.85rem; line-height: 1.5; }
 .profile-dropdown-options li:has(button) { border-top: 1px solid var(--line); }
 
@@ -688,13 +691,6 @@ h1 {
 .reading-filters button[aria-pressed="true"] {
   color: white;
   background: var(--forest);
-}
-.day-progress {
-  display: block;
-  font-size: 0.7rem;
-  line-height: 1;
-  margin-top: 0.15rem;
-  font-weight: bold;
 }
 .article-calendar-day {
   min-height: 44px;

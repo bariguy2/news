@@ -3,6 +3,7 @@ import useSavedArticles from '../useSavedArticles.js'
 import { trackActivity } from '../activity.js'
 import { useState } from 'react'
 import { saveBookmark } from '../api.js'
+import CalendarFollowUp from '../components/CalendarFollowUp.jsx'
 
 export default function Profile({ user }) {
   const { articles, loading, pending, error, toggle } = useSavedArticles()
@@ -62,6 +63,7 @@ export default function Profile({ user }) {
                   aria-label={`Remove saved article: ${article.title}`}
                   onClick={() => toggle(article)}>Remove</button>
               </div>
+              <CalendarFollowUp article={article} />
             </article>
           ))}
         </section>}

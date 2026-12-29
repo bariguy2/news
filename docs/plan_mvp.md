@@ -162,6 +162,10 @@ survive expiration by URL. The recent briefing remains 48 hours. The retained
 rows still include extracted text when available for development comparisons.
 CI verification is pending. Expanded publisher coverage remains future work.
 
+Separate from archive browsing, readers can schedule Google Calendar follow-ups
+from summaries and saved articles. Google handles reminders. Background sync
+and in-app notifications remain outside this feature.
+
 The current data path is:
 
 `Selected-category concurrent RSS -> stored headlines -> category/interest-ranked REST feed -> requested extraction/AI -> saved summary/version`
