@@ -179,19 +179,26 @@ class ProviderTests(unittest.TestCase):
         def handler(request):
             body = json.loads(request.content)
             self.assertEqual(messages, body['messages'])
+            self.assertEqual({'type': 'json_object'}, body['response_format'])
             self.assertNotIn('tools', body)
             self.assertFalse(body['include_reasoning'])
-            chunk = {'choices': [{'delta': {'content': 'Answer'}, 'finish_reason': 'stop'}]}
-            return httpx.Response(200, text='data: ' + json.dumps(chunk) + '\n\ndata: [DONE]\n')
+            self.assertFalse(body['stream'])
+            self.assertNotIn('stream_options', body)
+            return httpx.Response(200, json={
+                'choices': [{'message': {'content': 'Answer', 'reasoning': 'hidden'}, 'finish_reason': 'stop'}],
+                'usage': {'prompt_tokens': 30, 'completion_tokens': 60},
+            })
 
         with self.client(handler):
-            self.assertEqual('Answer', providers.generate(CONFIG, messages).text)
+            answer = providers.generate(CONFIG, messages, json_mode=True)
+            self.assertEqual(('Answer', 30, 60), (answer.text, answer.input_tokens, answer.output_tokens))
 
     def test_groq_stream_counts_usage_without_returning_reasoning(self):
         def handler(request):
             body = json.loads(request.content)
             self.assertEqual('low', body['reasoning_effort'])
             self.assertEqual([{'role': 'user', 'content': 'text'}], body['messages'])
+            self.assertNotIn('response_format', body)
             self.assertFalse(body['include_reasoning'])
             self.assertEqual(2048, body['max_completion_tokens'])
             chunks = [{'choices': [{'delta': {'reasoning': 'private'}}]},

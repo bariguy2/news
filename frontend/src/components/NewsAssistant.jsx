@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { sendChat } from '../api.js'
+import OriginalSourceLink from './OriginalSourceLink.jsx'
 import './NewsAssistant.css'
 
 function AssistantMark() {
@@ -19,7 +21,22 @@ function failureMessage(error) {
   return 'No complete reply received. Your question is ready to resend.'
 }
 
-export default function NewsAssistant() {
+function ArticleResults({ articles, position, onOriginal }) {
+  return <ol className="assistant-results" start={position ?? 1}>
+    {articles.map((article) => <li key={article.id}>
+      <small>{article.source}{article.published_at && ` · ${article.published_at.slice(0, 10)} UTC`}</small>
+      <strong>{article.title}</strong>
+      <div>
+        {article.summary_status === 'done' &&
+          <Link to={`/article/${article.id}`}>Open summary</Link>}
+        {/^https?:\/\//i.test(article.url) &&
+          <OriginalSourceLink article={article} onSaved={onOriginal}>Read original ↗</OriginalSourceLink>}
+      </div>
+    </li>)}
+  </ol>
+}
+
+export default function NewsAssistant({ feed, selectedDay, onOriginal, onShowDay }) {
   const [turns, setTurns] = useState([])
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState('')
@@ -27,10 +44,15 @@ export default function NewsAssistant() {
   const request = useRef(null)
   const input = useRef(null)
   const thread = useRef(null)
+  const panel = useRef(null)
 
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
-    if (pending || turns.length || error) thread.current.scrollTop = thread.current.scrollHeight
+    const log = thread.current
+    if (pending || error) log.scrollTop = log.scrollHeight
+    else if (turns.length) {
+      log.scrollTop += log.lastElementChild.getBoundingClientRect().top - log.getBoundingClientRect().top - 16
+    }
   }, [pending, turns, error])
 
   async function submit(event) {
@@ -43,10 +65,23 @@ export default function NewsAssistant() {
     setDraft('')
     setError('')
     try {
-      const { reply } = await sendChat(question, turns, controller.signal)
+      const { reply, articles, reference, search } = await sendChat(question, turns, controller.signal, selectedDay)
       if (controller.signal.aborted) return
       if (typeof reply !== 'string' || !reply.trim()) throw new Error()
-      setTurns([...turns, { question, answer: reply }].slice(-30))
+      const turn = { question, answer: reply, articles, search }
+      if (reference) {
+        // Resolve against the order the reader saw at send time, never a model-generated ID.
+        const previous = turns.findLast((item) => item.articles && !item.position)
+        const list = reference.target === 'feed' ? feed : previous?.articles ?? feed
+        const article = list[reference.position - 1]
+        if (article) {
+          turn.articles = [article]
+          turn.position = reference.position
+        } else {
+          turn.answer = 'I can’t find that number in the list. Which story did you mean?'
+        }
+      }
+      setTurns([...turns, turn].slice(-30))
     } catch (reason) {
       if (!controller.signal.aborted) {
         setDraft(question)
@@ -63,7 +98,7 @@ export default function NewsAssistant() {
       aria-label="News assistant" title="News assistant">
       <AssistantMark /><span>Assistant</span>
     </button>
-    <aside id="news-assistant" popover="auto" aria-labelledby="assistant-title" className="news-assistant">
+    <aside ref={panel} id="news-assistant" popover="auto" aria-labelledby="assistant-title" className="news-assistant">
       <header>
         <AssistantMark />
         <strong id="assistant-title">News assistant</strong>
@@ -74,16 +109,21 @@ export default function NewsAssistant() {
         {!turns.length && !pending && <>
           <p className="assistant-divider">Start a conversation</p>
           <p className="eyebrow">Ask about the news</p>
-          <p>I can explain a term, discuss text you share, or help you use your briefing.
-            I can’t see live news, read your feed or take actions yet.</p>
+          <p>Search your briefing by topic, publisher or date. Ask for a story by number
+            or narrow the results with a follow-up.</p>
           <p className="assistant-suggestions">Try a question</p>
-          {['How do I find older articles?', 'What is a central bank rate cut?', 'How can I check a news claim?'].map((text) =>
+          {['Show me today’s unread stories', 'Find recent AI news', 'How do I find older articles?'].map((text) =>
             <button type="button" key={text} onClick={() => { setDraft(text); input.current.focus() }}>{text}</button>)}
         </>}
-        {turns.map(({ question, answer }, index) => <div key={index}>
+        {turns.map(({ question, answer, articles, position, search }, index) => <div key={index}>
           <p className="assistant-question">{question}</p>
           <p className="eyebrow">Assistant</p>
           <p className="assistant-answer">{answer}</p>
+          {articles?.length > 0 && <ArticleResults articles={articles} position={position} onOriginal={onOriginal} />}
+          {search?.day && <button type="button" className="assistant-day" onClick={() => {
+            panel.current.hidePopover()
+            onShowDay(search)
+          }}>{search.category ? 'View day across my categories' : 'View day in calendar'}</button>}
         </div>)}
         {pending && <><p className="assistant-question">{pending}</p><p role="status">Thinking…</p></>}
         {error && <p role="alert">{error}</p>}

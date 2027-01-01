@@ -474,14 +474,23 @@ Extracted full article text is not searched or returned.
 
 ### News assistant
 
-Open **Assistant** beside Profile to ask about a news concept, discuss text
-you provide or get help using the briefing. Suggestions fill the composer.
-Press Enter or Send to submit. The assistant cannot retrieve live news, see
-your feed or take actions. Verify important claims independently.
+Open **Assistant** beside Profile. Suggestions fill the composer. Press Enter
+or Send to ask a question or search up to five stories in your saved interests.
+Try **Show me yesterday's unread articles**, then **Only from TechCrunch** or
+**Show the second one**. Say **the first story in my feed** to refer to the
+briefing instead. Article cards link to originals and existing summaries.
+
+Search uses the briefing's literal keyword matching and publication dates in
+UTC. A date or range can cover today and the previous 30 days. Missing stored
+results do not imply complete coverage. **View day in calendar** applies the
+search, publisher, reading and sort filters to the briefing and starts its
+usual eligible archive check. The calendar includes all saved categories.
+Chat does not fetch external news, generate summaries or edit preferences.
 
 The browser keeps up to 30 exchanges in memory until you leave the briefing,
 reload or sign out. Closing the panel preserves the conversation. Each send
-shares your question and up to six prior exchanges with Groq. Avoid entering
+shares your question, the selected calendar date if any, and up to six prior
+exchanges with Groq. Result cards and feed contents stay out of the prompt. Avoid entering
 secrets or personal details. The application does not save transcripts.
 
 The backend uses `GROQ_API_KEY` and `GROQ_MODEL` (default `openai/gpt-oss-120b`)

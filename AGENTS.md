@@ -189,6 +189,16 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Assistant article discovery (Phase 3)
+
+Chat validates search filters and displays up to five matching briefing cards.
+Numbered references resolve locally. Calendar lookups and opening articles
+require reader clicks. Chat has no write tools.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Assistant discovery | Working tree based on `b185961` | Passing backend, frontend and Chrome CI plus authorized live Groq checks for intent selection and follow-ups. | Static checks passed. Approved dev restart verified frontend HTTP 200 and discovery API schema. Both servers tracked in `.run/windows-dev.json`. CI uninspected. Live generation pending. |
+
 ### Calendar and article detail CI repair
 
 The stale PostgreSQL table count from `bdfe793` was corrected in `784f256`.
@@ -199,13 +209,13 @@ the follow-up form.
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |
-| Feed and summary fixes | Working tree based on `fce1c5f` | Confirm all four jobs on the repair commit. | [Run 53078537054](https://github.com/bariguy2/news/actions/runs/53078537054) passed the build but failed backend, frontend and Chrome tests. Repair CI pending. |
+| Feed and summary fixes | `b185961` | All four jobs passed. | [Run 53078972429](https://github.com/bariguy2/news/actions/runs/53078972429) passed backend, frontend, build and Chrome E2E. |
 
 ### News assistant conversation (Phase 2)
 
 The briefing panel sends recent conversation turns to Groq through the reader
 API. Chat uses a separate daily allowance and temporary browser history.
-Article retrieval, account changes and action tools remain unavailable.
+Phase 3 adds read-only article discovery. Account changes remain unavailable.
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |

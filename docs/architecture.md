@@ -239,13 +239,21 @@ for recorded implementation evidence, not current runtime health.
 - The briefing's NewsAssistant popover sends `POST /api/chat` with a message
   (up to 2,000 characters) and up to six question/answer pairs. The existing
   reader authentication dependency applies. The server assigns roles, injects
-  the conversation-only prompt and trims whole older turns to 12,000 characters.
-  No tools or reader data are supplied. Groq streams internally, but only
-  complete plain-text replies are returned as `{reply}`. No automatic retries.
+  the UTC date and optional selected day, and trims whole older turns to 12,000
+  characters. Chat uses a single non-streaming Groq JSON request without tools.
+  The server validates answer, search or numbered reference before dispatch.
+  `app/chat_search.py` intersects the optional category with saved categories
+  and reuses the article listing with the authenticated reader and a five-card
+  limit. The response includes `reply` and optional `articles`, `search` or
+  `reference`. The browser resolves positions from the last search or the feed
+  snapshot at send time. It omits cards from chat history sent to the model.
+  Only reader clicks open originals, completed summaries or the calendar.
+  Article summary generation retains its streaming adapter. No chat retries.
   The existing usage tracker reserves before each call with scope `chat` and
   UTC date period. Attempt metadata uses a redacted input hash. Missing usage or
   interrupted requests retain the reservation. Transcript state lives only in
-  the mounted feed. See `backend/tests/test_chat.py` and `frontend/e2e/link-targets.spec.js`.
+  the mounted feed. See `backend/tests/test_chat.py`, `frontend/e2e/assistant-search.spec.js`
+  and `frontend/e2e/link-targets.spec.js`.
 - Initial feed requests and calendar lookups share NewsLoading. The date panel
   stays through archive retrieval and the list refresh. Stored results replace
   placeholders as soon as available. An empty unsearched list checks

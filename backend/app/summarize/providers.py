@@ -30,7 +30,7 @@ def token_count(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
-def generate(config, prompt, on_text=None):
+def generate(config, prompt, on_text=None, *, json_mode=False):
     if config.provider != 'ollama' and not config.key:
         raise ProviderError('missing_api_key', rejected=True)
     headers = {}
@@ -41,6 +41,10 @@ def generate(config, prompt, on_text=None):
         payload = {'model': config.model, 'messages': messages,
                    'max_completion_tokens': config.max_output, 'stream': True,
                    'stream_options': {'include_usage': True}}
+        if json_mode:
+            payload['stream'] = False
+            del payload['stream_options']
+            payload['response_format'] = {'type': 'json_object'}
         if 'gpt-oss' in config.model:
             payload.update(reasoning_effort='low', include_reasoning=False)
     elif config.provider == 'gemini':
@@ -64,6 +68,29 @@ def generate(config, prompt, on_text=None):
                     code = response.status_code
                     raise ProviderError(f'http_{code}', retryable=code >= 500,
                                         rejected=code in (400, 401, 403, 404, 422, 429))
+                if config.provider == 'groq' and json_mode:
+                    raw = bytearray()
+                    for chunk in response.iter_bytes():
+                        if monotonic() - started > config.timeout:
+                            raise ProviderError('deadline_exceeded')
+                        if len(raw) + len(chunk) > 1_000_000:
+                            raise ProviderError('oversized_response')
+                        raw.extend(chunk)
+                    result = json.loads(raw)
+                    choices = result.get('choices')
+                    if not isinstance(choices, list) or len(choices) != 1:
+                        raise ProviderError('invalid_response')
+                    choice = choices[0]
+                    content = choice.get('message', {}).get('content')
+                    if not isinstance(content, str):
+                        raise ProviderError('invalid_response')
+                    usage = result.get('usage') or {}
+                    return Completion(
+                        text=content, finish_reason=choice.get('finish_reason'),
+                        input_tokens=token_count(usage.get('prompt_tokens')),
+                        output_tokens=token_count(usage.get('completion_tokens')),
+                        reasoning_tokens=token_count((usage.get('completion_tokens_details') or {}).get('reasoning_tokens')),
+                    )
                 for line in response.iter_lines():
                     if monotonic() - started > config.timeout:
                         raise ProviderError('deadline_exceeded', retryable=True)

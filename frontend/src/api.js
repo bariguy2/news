@@ -25,10 +25,11 @@ export async function apiFetch(path, options = {}) {
   return response.json()
 }
 
-export function sendChat(message, history, signal) {
+export function sendChat(message, history, signal, selectedDay) {
   return apiFetch('/api/chat', {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history: history.slice(-6) }),
+    body: JSON.stringify({ message, selected_day: selectedDay || undefined,
+      history: history.slice(-6).map(({ question, answer }) => ({ question, answer })) }),
   })
 }
 

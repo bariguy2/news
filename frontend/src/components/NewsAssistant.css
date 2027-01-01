@@ -93,6 +93,15 @@
 .assistant-thread .eyebrow { margin-bottom: 0.4rem; font-size: 0.7rem; }
 .assistant-question, .assistant-answer { white-space: pre-wrap; }
 .assistant-answer { margin-bottom: 1.75rem; }
+.assistant-results { padding-left: 1.6rem; margin: -0.75rem 0 1.25rem; }
+.assistant-results li { padding: 0.65rem 0; border-top: 1px solid var(--line); }
+.assistant-results li::marker { color: var(--accent); font-weight: 700; }
+.assistant-results small { color: var(--muted); }
+.assistant-results strong { display: block; margin-top: 0.25rem; font: bold 1.1rem/1.35 Georgia, serif; }
+.assistant-results li > div { display: flex; flex-wrap: wrap; column-gap: 1rem; }
+.assistant-results a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.87rem; color: var(--forest); }
+.assistant-results button, .assistant-day { cursor: pointer; }
+.assistant-day { margin-bottom: 1.25rem; }
 .assistant-thread > button, .assistant-composer button:enabled { cursor: pointer; }
 .assistant-thread > button:hover { border-color: var(--forest); }
 .assistant-composer button:enabled { background: var(--forest); color: white; }

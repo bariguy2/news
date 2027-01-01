@@ -151,6 +151,16 @@ function Feed({ savedView, user }) {
     setCalendarOpen(open)
   }
 
+  function showAssistantDay({ day, query, publisher, sort, reading }) {
+    changeSearch(query)
+    setQuery(query)
+    setDateMode('on')
+    toggleCalendar(true)
+    const next = { publishedOn: day, publisher, sort }
+    applyFilters(reading === 'all' ? next : { ...next, reading }, next)
+    document.querySelector('.article-calendar > summary')?.focus()
+  }
+
   function rememberArticle(event, articleId) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     openedArticle.current = true
@@ -354,7 +364,8 @@ function Feed({ savedView, user }) {
             <h1>Your briefing</h1>
           </div>
           <div className="briefing-tools">
-            <NewsAssistant />
+            <NewsAssistant feed={loading || error ? [] : articles} selectedDay={filters.publishedOn}
+              onOriginal={handleOriginalOpened} onShowDay={showAssistantDay} />
             <ProfileDropdown user={user} />
           </div>
         </div>
