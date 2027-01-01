@@ -90,5 +90,5 @@ def article_states(conn, account, urls):
             SELECT article_url, read_at, original_opened_at FROM account_article_state
             WHERE account_id = ? AND article_url IN ({placeholders})
         """, (account.id, *batch)).fetchall()
-        states.update((row['article_url'], row) for row in rows)
+        states.update((row['article_url'], dict(row)) for row in rows)
     return states

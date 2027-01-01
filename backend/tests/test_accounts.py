@@ -128,6 +128,11 @@ class AccountTests(unittest.TestCase):
         for action in ('read', 'original-opened'):
             self.client.post(f'/api/articles/{self.article_id}/{action}', headers=self.a)
         for headers, count in ((self.a, 1), (self.b, 0)):
+            page = self.client.get('/api/articles', headers=headers)
+            self.assertEqual(200, page.status_code)
+            story, = page.json()
+            self.assertEqual(bool(count), bool(story['read_at']))
+            self.assertEqual(bool(count), bool(story['original_opened_at']))
             self.assertEqual({str(now.date()): {'total': 1, 'read': count}},
                              self.client.get('/api/calendar', headers=headers).json())
             self.assertEqual(count, len(self.client.get('/api/articles?reading=read', headers=headers).json()))

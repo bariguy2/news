@@ -106,7 +106,7 @@ def article_memberships(conn, ids=None):
         query = 'SELECT DISTINCT article_id, category FROM article_discoveries'
         if batch:
             query += ' WHERE article_id IN (' + ', '.join('?' for _ in batch) + ')'
-        for discovery in conn.execute(query, batch or ()):
+        for discovery in conn.execute(query, batch or ()).fetchall():
             membership.setdefault(discovery['article_id'], set()).add(discovery['category'])
     return membership
 

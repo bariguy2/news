@@ -189,6 +189,18 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Calendar and article detail CI repair
+
+The stale PostgreSQL table count from `bdfe793` was corrected in `784f256`.
+Discovery batches now use the common fetchall interface. Personal page state
+is converted to dictionaries on both databases. Calendar follow-ups and the
+summary animation have distinct React keys so finishing the animation preserves
+the follow-up form.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Feed and summary fixes | Working tree based on `fce1c5f` | Confirm all four jobs on the repair commit. | [Run 53078537054](https://github.com/bariguy2/news/actions/runs/53078537054) passed the build but failed backend, frontend and Chrome tests. Repair CI pending. |
+
 ### News assistant conversation (Phase 2)
 
 The briefing panel sends recent conversation turns to Groq through the reader
