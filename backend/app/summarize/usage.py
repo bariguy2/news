@@ -18,7 +18,7 @@ class BudgetExceeded(Exception):
 
 def reserve(config, prompt, scope, prompt_version, input_hash):
     now = datetime.now(UTC)
-    period = now.strftime('%Y-%m')
+    period = now.date().isoformat() if scope == 'chat' else now.strftime('%Y-%m')
     # UTF-8 bytes conservatively bound text tokens, with message wrapper margin.
     amount = (len(prompt.encode('utf-8')) + 256) * config.input_rate + config.max_output * config.output_rate
     limit = allowance(scope)
@@ -30,7 +30,7 @@ def reserve(config, prompt, scope, prompt_version, input_hash):
             WHERE period = ? AND scope = ? AND used_nano + ? <= ? RETURNING used_nano""",
             (amount, period, scope, amount, limit)).fetchone()
         if claimed is None or (config.provider != 'ollama' and limit == 0):
-            raise BudgetExceeded('Monthly usage allowance reached')
+            raise BudgetExceeded('Daily chat allowance reached' if scope == 'chat' else 'Monthly usage allowance reached')
         conn.execute("""INSERT INTO ai_attempts
             (id, period, scope, provider, model, prompt_version, input_hash, status,
              reserved_nano, charged_nano, created_at)

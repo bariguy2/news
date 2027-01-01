@@ -236,6 +236,16 @@ for recorded implementation evidence, not current runtime health.
   Follow-ups send only headline, publisher, original URL and event settings.
   Without a connection, readers can open a Google Calendar draft. Neither path
   changes bookmarks, source-open timestamps or article archive filters.
+- The briefing's NewsAssistant popover sends `POST /api/chat` with a message
+  (up to 2,000 characters) and up to six question/answer pairs. The existing
+  reader authentication dependency applies. The server assigns roles, injects
+  the conversation-only prompt and trims whole older turns to 12,000 characters.
+  No tools or reader data are supplied. Groq streams internally, but only
+  complete plain-text replies are returned as `{reply}`. No automatic retries.
+  The existing usage tracker reserves before each call with scope `chat` and
+  UTC date period. Attempt metadata uses a redacted input hash. Missing usage or
+  interrupted requests retain the reservation. Transcript state lives only in
+  the mounted feed. See `backend/tests/test_chat.py` and `frontend/e2e/link-targets.spec.js`.
 - Initial feed requests and calendar lookups share NewsLoading. The date panel
   stays through archive retrieval and the list refresh. Stored results replace
   placeholders as soon as available. An empty unsearched list checks

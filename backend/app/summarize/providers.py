@@ -37,7 +37,8 @@ def generate(config, prompt, on_text=None):
     if config.provider == 'groq':
         url = 'https://api.groq.com/openai/v1/chat/completions'
         headers = {'Authorization': 'Bearer ' + config.key}
-        payload = {'model': config.model, 'messages': [{'role': 'user', 'content': prompt}],
+        messages = prompt if isinstance(prompt, list) else [{'role': 'user', 'content': prompt}]
+        payload = {'model': config.model, 'messages': messages,
                    'max_completion_tokens': config.max_output, 'stream': True,
                    'stream_options': {'include_usage': True}}
         if 'gpt-oss' in config.model:

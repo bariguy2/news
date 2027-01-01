@@ -189,6 +189,16 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### News assistant conversation (Phase 2)
+
+The briefing panel sends recent conversation turns to Groq through the reader
+API. Chat uses a separate daily allowance and temporary browser history.
+Article retrieval, account changes and action tools remain unavailable.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Assistant chat | Working tree based on `59b59b3` | Passing backend, frontend and Chrome CI for permissions, usage, follow-ups, errors and responsive UI. Verify a live Groq reply with authorization. | Static checks passed. Approved dev restart verified frontend HTTP 200 and chat route registration. Continuing services tracked in `.run/windows-dev.json`. CI uninspected. Live generation pending. |
+
 ### Calendar date grid
 
 Calendar buttons show dates only. Reading counts remain on the selected day's

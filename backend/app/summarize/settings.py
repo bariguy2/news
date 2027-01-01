@@ -61,6 +61,8 @@ def settings(provider: str | None = None) -> Settings:
 
 
 def allowance(scope: str) -> int:
+    if scope == "chat":
+        return money(os.environ.get("CHAT_DAILY_BUDGET_USD", "1"))
     if scope not in ("summary", "evaluation"):
         raise ValueError("Unknown usage scope")
     name, default = ("AI_MONTHLY_BUDGET_USD", "5") if scope == "summary" else ("AI_EVAL_MONTHLY_BUDGET_USD", "1")

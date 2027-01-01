@@ -472,6 +472,28 @@ Search does not fetch new articles or request AI summaries. The API accepts
 existing 50-result limit, so matches outside the latest 50 stories can appear.
 Extracted full article text is not searched or returned.
 
+### News assistant
+
+Open **Assistant** beside Profile to ask about a news concept, discuss text
+you provide or get help using the briefing. Suggestions fill the composer.
+Press Enter or Send to submit. The assistant cannot retrieve live news, see
+your feed or take actions. Verify important claims independently.
+
+The browser keeps up to 30 exchanges in memory until you leave the briefing,
+reload or sign out. Closing the panel preserves the conversation. Each send
+shares your question and up to six prior exchanges with Groq. Avoid entering
+secrets or personal details. The application does not save transcripts.
+
+The backend uses `GROQ_API_KEY` and `GROQ_MODEL` (default `openai/gpt-oss-120b`)
+independently of the selected summary provider. Restart the backend after
+configuration changes. Set `CHAT_ENABLED=false` to disable requests. The shared
+`CHAT_DAILY_BUDGET_USD` defaults to 1 USD in estimated charges per UTC day,
+separate from monthly summary and evaluation allowances. Per backend process
+the limits are 10 attempts per reader and 60 total per rolling minute, with
+four concurrent requests. Local mode counts as one reader.
+
+### Briefing loading states
+
 The briefing shows an animated loading screen while its first request is pending.
 Selecting a date uses the same panel with **Fetching articles** and the UTC date.
 Stored stories replace the placeholders while archive checks continue.

@@ -17,10 +17,19 @@ export async function apiFetch(path, options = {}) {
     if (response.status === 401 && authClient) {
       await authClient.auth.signOut({ scope: 'local' })
     }
-    throw Object.assign(new Error(`API request failed with status ${response.status}`), { status: response.status })
+    const dailyLimit = path === '/api/chat' && response.status === 429 &&
+      (await response.json().catch(() => null))?.detail === 'chat_daily_limit'
+    throw Object.assign(new Error(`API request failed with status ${response.status}`), { status: response.status, dailyLimit })
   }
 
   return response.json()
+}
+
+export function sendChat(message, history, signal) {
+  return apiFetch('/api/chat', {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, history: history.slice(-6) }),
+  })
 }
 
 export function getBookmarks() {

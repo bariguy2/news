@@ -79,7 +79,43 @@ test('standalone links offer 44px targets without overlapping adjacent actions',
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: `test-results/news-link-targets-${width}.png`, fullPage: true })
+    if (width === 320 || width === 1280) {
+      await page.getByRole('button', { name: 'News assistant' }).click()
+      const panel = page.getByRole('complementary', { name: 'News assistant' })
+      await expect(panel.getByText('Start a conversation')).toBeVisible()
+      await expect(panel.getByRole('textbox')).toBeEnabled()
+      await expect(panel.getByRole('button', { name: 'Send message' })).toBeDisabled()
+      const box = await panel.boundingBox()
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      if (width === 320) expect(box.width).toBe(width)
+      else expect(box.width).toBeLessThan(width / 2)
+      await page.keyboard.press('Escape')
+      await expect(panel).toBeHidden()
+    }
   }
+  const chatRequests = []
+  await page.route('**/api/chat', (route) => {
+    chatRequests.push(route.request().postDataJSON())
+    return chatRequests.length === 1
+      ? route.fulfill({ json: { reply: 'Select a date in the article calendar.' } })
+      : route.fulfill({ status: 429, json: { detail: 'chat_daily_limit' } })
+  })
+  await page.getByRole('button', { name: 'News assistant' }).click()
+  const chat = page.getByRole('complementary', { name: 'News assistant' })
+  await chat.getByText('How do I find older articles?').click()
+  const composer = chat.getByRole('textbox')
+  await expect(composer).toHaveValue('How do I find older articles?')
+  await composer.press('Enter')
+  await expect(chat.getByText('Select a date in the article calendar.')).toBeVisible()
+  await composer.fill('How far back?')
+  await chat.getByRole('button', { name: 'Send message' }).click()
+  await expect(chat.getByRole('alert')).toContainText('daily chat allowance')
+  await expect(composer).toHaveValue('How far back?')
+  expect(chatRequests[1]).toEqual({ message: 'How far back?', history: [
+    { question: 'How do I find older articles?', answer: 'Select a date in the article calendar.' },
+  ] })
+  await chat.getByRole('button', { name: 'Close assistant' }).click()
   await page.setViewportSize({ width: 390, height: 844 })
   const original = page.locator('.story-card').filter({ has: page.getByRole('heading', { name: 'Choose an article' }) })
     .getByRole('link', { name: 'Read original at Example Source' })

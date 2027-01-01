@@ -9,6 +9,7 @@ import ArticleCalendar, { formatPublicationDay } from '../components/ArticleCale
 import OriginalSourceLink from '../components/OriginalSourceLink.jsx'
 import NewsLoading from '../components/NewsLoading.jsx'
 import ProfileDropdown from '../components/ProfileDropdown.jsx'
+import NewsAssistant from '../components/NewsAssistant.jsx'
 import useStableFeedScroll from '../useStableFeedScroll.js'
 import useSavedArticles from '../useSavedArticles.js'
 
@@ -352,7 +353,10 @@ function Feed({ savedView, user }) {
             <p className="eyebrow">Local news</p>
             <h1>Your briefing</h1>
           </div>
-          <ProfileDropdown user={user} />
+          <div className="briefing-tools">
+            <NewsAssistant />
+            <ProfileDropdown user={user} />
+          </div>
         </div>
         <p className="lede">Choose a story to summarize. Ready summaries are saved for everyone to read.</p>
         {categories.length > 0 && (

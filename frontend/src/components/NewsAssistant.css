@@ -1,0 +1,120 @@
+.briefing-tools,
+.assistant-launch,
+.news-assistant header,
+.assistant-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.feed-heading > .briefing-tools { flex: none; }
+
+.assistant-launch,
+.news-assistant button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: var(--paper);
+  color: var(--forest);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.assistant-launch,
+.news-assistant header button { cursor: pointer; }
+.assistant-launch:is(:hover, :focus-visible),
+.news-assistant header button:hover { background: #edf2ed; border-color: var(--forest); }
+.assistant-launch:focus-visible,
+.news-assistant :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.news-assistant {
+  display: none;
+  --gutter: clamp(1rem, 4vw, 1.5rem);
+  position: fixed;
+  inset: 1rem 1rem 1rem auto;
+  width: min(26rem, 100% - 2rem);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1rem 4rem rgb(23 34 29 / 18%);
+  overflow-wrap: anywhere;
+}
+
+.news-assistant:popover-open { display: grid; grid-template-rows: auto minmax(6rem, 1fr) auto; }
+.news-assistant::backdrop { background: rgb(23 34 29 / 14%); }
+.news-assistant header {
+  padding: 0.85rem var(--gutter);
+  color: var(--forest);
+  border-bottom: 1px solid var(--line);
+}
+.news-assistant header > svg { flex: none; }
+.news-assistant header strong { font: bold 1.35rem Georgia, serif; letter-spacing: -0.025em; }
+.news-assistant header button {
+  margin-left: auto;
+  padding: 0;
+  border-color: transparent;
+  font: 1.6rem/1 system-ui;
+}
+.assistant-thread {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--gutter);
+  line-height: 1.55;
+  font-size: 0.95rem;
+}
+.assistant-thread:focus-visible { outline-offset: -3px; }
+.assistant-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-bottom: 1.5rem;
+}
+.assistant-divider::before,
+.assistant-divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.assistant-question {
+  max-width: 84%;
+  margin: 0 0 1.75rem auto;
+  padding: 0.8rem 1rem;
+  background: var(--forest);
+  color: white;
+  border-radius: 1rem 1rem 0.2rem 1rem;
+}
+.assistant-thread .eyebrow { margin-bottom: 0.4rem; font-size: 0.7rem; }
+.assistant-question, .assistant-answer { white-space: pre-wrap; }
+.assistant-answer { margin-bottom: 1.75rem; }
+.assistant-thread > button, .assistant-composer button:enabled { cursor: pointer; }
+.assistant-thread > button:hover { border-color: var(--forest); }
+.assistant-composer button:enabled { background: var(--forest); color: white; }
+.assistant-composer:focus-within { border-color: var(--forest); }
+.assistant-thread [role="alert"] { color: var(--accent-dark); }
+.assistant-suggestions { margin: 1.5rem 0 0.5rem; color: var(--muted); font-size: 0.82rem; }
+.assistant-thread > button { display: flex; margin-top: 0.4rem; text-align: left; }
+.assistant-thread > button::after { content: '↗'; margin-left: 0.65rem; }
+.news-assistant footer {
+  padding: 1rem var(--gutter) max(1rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.assistant-composer { border: 1px solid var(--line); border-radius: 1.6rem; padding: 0.3rem 0.3rem 0.3rem 1rem; }
+.assistant-composer input { min-width: 0; flex: 1; background: transparent; border: 0; }
+.assistant-composer input::placeholder { color: var(--muted); }
+.assistant-composer button { background: #e4ebe4; border: none; font-size: 1.4rem; padding: 0; }
+.news-assistant footer small { display: block; margin-top: 0.65rem; color: var(--muted); font-size: 0.75rem; }
+
+@media (max-width: 36rem) {
+  .feed-heading { gap: 0.5rem; }
+  .assistant-launch { padding: 0; }
+  .assistant-launch span { display: none; }
+  .news-assistant { inset: 0; width: 100%; border: none; border-radius: 0; }
+}

@@ -172,10 +172,26 @@ class ProviderTests(unittest.TestCase):
         real = httpx.Client
         return patch.object(providers.httpx, 'Client', side_effect=lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs))
 
+    def test_groq_conversation_preserves_roles_without_tools(self):
+        messages = [{'role': 'system', 'content': 'Conversation only'},
+                    {'role': 'user', 'content': 'Explain this term'}]
+
+        def handler(request):
+            body = json.loads(request.content)
+            self.assertEqual(messages, body['messages'])
+            self.assertNotIn('tools', body)
+            self.assertFalse(body['include_reasoning'])
+            chunk = {'choices': [{'delta': {'content': 'Answer'}, 'finish_reason': 'stop'}]}
+            return httpx.Response(200, text='data: ' + json.dumps(chunk) + '\n\ndata: [DONE]\n')
+
+        with self.client(handler):
+            self.assertEqual('Answer', providers.generate(CONFIG, messages).text)
+
     def test_groq_stream_counts_usage_without_returning_reasoning(self):
         def handler(request):
             body = json.loads(request.content)
             self.assertEqual('low', body['reasoning_effort'])
+            self.assertEqual([{'role': 'user', 'content': 'text'}], body['messages'])
             self.assertFalse(body['include_reasoning'])
             self.assertEqual(2048, body['max_completion_tokens'])
             chunks = [{'choices': [{'delta': {'reasoning': 'private'}}]},
