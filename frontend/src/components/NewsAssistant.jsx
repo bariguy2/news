@@ -116,7 +116,7 @@ export default function NewsAssistant({ feed, selectedDay, onOriginal, onShowDay
   function propose(action, question, direct) {
     if (action.kind === 'saved') {
       if (bookmarks.loading || bookmarks.error) {
-        setDraft(question)
+        setDraft(current => current || question)
         setError(bookmarks.error || 'Loading saved articles. Try again shortly.')
         return
       }
@@ -144,21 +144,18 @@ export default function NewsAssistant({ feed, selectedDay, onOriginal, onShowDay
     setReview(plan)
   }
 
-  async function submit(event) {
-    event.preventDefault()
-    const question = draft.trim()
+  async function submit(suggestion) {
+    const question = suggestion ?? draft.trim()
     if (!question || request.current || busy.current || review) return
+    if (!suggestion) setDraft('')
+    setError('')
     const command = directCommand(question)
     if (command) {
-      setDraft('')
-      setError('')
       return propose(command, question, true)
     }
     const controller = new AbortController()
     request.current = controller
     setPending(question)
-    setDraft('')
-    setError('')
     try {
       const { reply, articles, reference, search, proposal } = await sendChat(question, turns, controller.signal, selectedDay)
       if (controller.signal.aborted) return
@@ -180,7 +177,7 @@ export default function NewsAssistant({ feed, selectedDay, onOriginal, onShowDay
       append(turn)
     } catch (reason) {
       if (!controller.signal.aborted) {
-        setDraft(question)
+        setDraft(current => current || question)
         setError(failureMessage(reason))
       }
     } finally {
@@ -235,7 +232,7 @@ export default function NewsAssistant({ feed, selectedDay, onOriginal, onShowDay
             or “Summarize it” after a search.</p>
           <p className="assistant-suggestions">Try a question</p>
           {['Show me today’s unread stories', 'Find recent AI news', 'Show my saved articles', 'How do I find older articles?'].map((text) =>
-            <button type="button" key={text} onClick={() => { setDraft(text); input.current.focus() }}>{text}</button>)}
+            <button type="button" key={text} disabled={blocked} onClick={() => submit(text)}>{text}</button>)}
         </>}
         {turns.map(({ question, answer, articles, position, search, savedList }, index) => <div key={index}>
           <p className="assistant-question">{question}</p>
@@ -262,7 +259,7 @@ export default function NewsAssistant({ feed, selectedDay, onOriginal, onShowDay
         {error && <p role="alert">{error}</p>}
       </div>
       <footer>
-        <form className="assistant-composer" onSubmit={submit}>
+        <form className="assistant-composer" onSubmit={event => { event.preventDefault(); submit() }}>
           <input ref={input} aria-label="Message the assistant" placeholder="Ask about the news…"
             value={draft} maxLength={2000} autoComplete="off" readOnly={blocked}
             onChange={(event) => setDraft(event.target.value)} />

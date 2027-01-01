@@ -474,8 +474,9 @@ Extracted full article text is not searched or returned.
 
 ### News assistant
 
-Open **Assistant** beside Profile. Suggestions fill the composer. Press Enter
-or Send to ask a question or search up to five stories in your saved interests.
+Open **Assistant** beside Profile. Selecting a suggestion sends it immediately
+and preserves any draft. For typed questions, press Enter or Send. Searches
+return up to five stories within your saved interests.
 Try **Show me yesterday's unread articles**, then **Only from TechCrunch** or
 **Show the second one**. Say **the first story in my feed** to refer to the
 briefing instead. Article cards link to originals and existing summaries.

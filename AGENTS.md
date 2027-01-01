@@ -189,6 +189,14 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Assistant suggestions
+
+Selecting a suggested question submits it immediately and preserves typed drafts.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Suggested questions | Working tree based on `13e59c2` | Chrome CI confirms one request per selection and draft preservation. | Browser coverage updated. CI uninspected. |
+
 ### Assistant article actions (Phase 4)
 
 Assistant results share bookmark and summary actions with the briefing.
