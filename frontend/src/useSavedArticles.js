@@ -26,26 +26,33 @@ export default function useSavedArticles() {
     return () => { current = false; active.current = false }
   }, [])
 
-  async function toggle(article) {
+  async function setSaved(article, desired) {
     const { url } = article
-    if (loading || inFlight.current.has(url)) return
+    if (loading || inFlight.current.has(url)) return false
+    const saved = articles.some((item) => item.url === url)
+    if (saved === desired) return true
     inFlight.current.add(url)
     setPending((previous) => ({ ...previous, [url]: true }))
     try {
-      const saved = articles.some((item) => item.url === url)
-      const result = saved ? await removeBookmark(url) : await saveBookmark(article)
+      const result = desired ? await saveBookmark(article) : await removeBookmark(url)
       if (!active.current) return
       setArticles((previous) => saved
         ? previous.filter((item) => item.url !== url)
         : [result, ...previous.filter((item) => item.url !== result.url)])
       setError('')
+      return true
     } catch {
       if (active.current) setError('Could not update saved articles. Please try again.')
+      return false
     } finally {
       inFlight.current.delete(url)
       if (active.current) setPending((previous) => ({ ...previous, [url]: false }))
     }
   }
 
-  return { articles, loading, pending, error, toggle }
+  function toggle(article) {
+    return setSaved(article, !articles.some((item) => item.url === article.url))
+  }
+
+  return { articles, loading, pending, error, toggle, setSaved }
 }

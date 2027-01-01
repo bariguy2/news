@@ -166,9 +166,9 @@ Separate from archive browsing, readers can schedule Google Calendar follow-ups
 from summaries and saved articles. Google handles reminders. Background sync
 and in-app notifications remain outside this feature.
 
-The Phase 3 news assistant supports conversation, filtered retrieval of stored
-headlines and numbered references to search results or feed cards. Actions
-such as bookmarks, summary requests, preferences and calendar writes remain future phases.
+The Phase 4 news assistant supports conversation, filtered retrieval of stored
+headlines, numbered references, bookmarks and explicit summary requests.
+Assistant preference and calendar writes remain future phases.
 The assistant has no identity or credential management capability.
 
 The current data path is:

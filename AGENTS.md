@@ -189,15 +189,24 @@ completed local milestones do not justify deleting it.
 
 ## Current status
 
+### Assistant article actions (Phase 4)
+
+Assistant results share bookmark and summary actions with the briefing.
+Removals, batches and model proposals require review. No new write endpoint.
+
+| Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
+| --- | --- | --- | --- |
+| Article actions | Working tree based on `a628a1b` | Passing backend, frontend and Chrome CI for target selection, confirmations, retries and summary reuse. Verify live intent selection with authorization. | Static checks passed. Approved restart verified frontend HTTP 200 and action schema. Continuing servers tracked in `.run/windows-dev.json`. CI and live actions pending. |
+
 ### Assistant article discovery (Phase 3)
 
 Chat validates search filters and displays up to five matching briefing cards.
 Numbered references resolve locally. Calendar lookups and opening articles
-require reader clicks. Chat has no write tools.
+require reader clicks. Phase 4 adds reviewed article actions.
 
 | Outstanding item | Relevant revision | Required check and closure condition | Available evidence / current status |
 | --- | --- | --- | --- |
-| Assistant discovery | Working tree based on `b185961` | Passing backend, frontend and Chrome CI plus authorized live Groq checks for intent selection and follow-ups. | Static checks passed. Approved dev restart verified frontend HTTP 200 and discovery API schema. Both servers tracked in `.run/windows-dev.json`. CI uninspected. Live generation pending. |
+| Assistant discovery | `a628a1b` | Authorized live Groq checks for intent selection and follow-ups. | [Run 53080083459](https://github.com/bariguy2/news/actions/runs/53080083459) passed backend, frontend, production build and Chrome E2E. Live generation pending. |
 
 ### Calendar and article detail CI repair
 

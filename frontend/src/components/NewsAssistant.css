@@ -101,6 +101,13 @@
 .assistant-results li > div { display: flex; flex-wrap: wrap; column-gap: 1rem; }
 .assistant-results a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.87rem; color: var(--forest); }
 .assistant-results button, .assistant-day { cursor: pointer; }
+.assistant-review { padding: 1rem; background: #f5f2ea; border-left: 3px solid var(--accent); }
+.assistant-review ol { padding-left: 1.2rem; }
+.news-assistant .assistant-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
+.assistant-actions button { padding: 0 0.75rem; font-size: 0.83rem; cursor: pointer; }
+.assistant-actions button:disabled { opacity: 0.55; cursor: default; }
+.assistant-actions button:enabled:hover { border-color: var(--forest); background: #edf2ed; }
+.assistant-actions span { color: var(--muted); font-size: 0.83rem; }
 .assistant-day { margin-bottom: 1.25rem; }
 .assistant-thread > button, .assistant-composer button:enabled { cursor: pointer; }
 .assistant-thread > button:hover { border-color: var(--forest); }

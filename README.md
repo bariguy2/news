@@ -485,10 +485,19 @@ UTC. A date or range can cover today and the previous 30 days. Missing stored
 results do not imply complete coverage. **View day in calendar** applies the
 search, publisher, reading and sort filters to the briefing and starts its
 usual eligible archive check. The calendar includes all saved categories.
-Chat does not fetch external news, generate summaries or edit preferences.
+Chat searches stored news and cannot change your preferences.
+
+Use **Save** or **Summarize** on a result, or type **Save the second one**,
+**Summarize it** or **Show my saved articles**. Clear single-story commands
+use the existing reader controls directly. Bookmark removals, batches (up to
+five stories) and model-suggested actions require a separate confirmation.
+Review the titles before confirming. Each story is processed independently.
+Completed summaries open through **Open summary**. Requesting one does not mark
+it read. A saved link that no longer matches a feed card can still be opened
+or removed. Find the headline in search to request a summary if available.
 
 The browser keeps up to 30 exchanges in memory until you leave the briefing,
-reload or sign out. Closing the panel preserves the conversation. Each send
+reload or sign out. Closing the panel preserves the conversation. Each model request
 shares your question, the selected calendar date if any, and up to six prior
 exchanges with Groq. Result cards and feed contents stay out of the prompt. Avoid entering
 secrets or personal details. The application does not save transcripts.

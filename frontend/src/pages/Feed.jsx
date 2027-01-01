@@ -73,6 +73,7 @@ function Feed({ savedView, user }) {
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [requesting, setRequesting] = useState({})
+  const summaryRequests = useRef(new Set())
   const [requestErrors, setRequestErrors] = useState({})
   const refreshArticles = useRef(() => {})
   const [checkingArchive, setCheckingArchive] = useState(false)
@@ -207,17 +208,22 @@ function Feed({ savedView, user }) {
   }, [publisherReload])
 
   async function summarizeArticle(article) {
-    if (requesting[article.id]) return
+    if (summaryRequests.current.has(article.id)) return
+    summaryRequests.current.add(article.id)
     setRequesting((previous) => ({ ...previous, [article.id]: true }))
     setRequestErrors((previous) => ({ ...previous, [article.id]: '' }))
     try {
       const result = await requestSummary(article.id)
+      const updates = summaryUpdates.current
+      updates.articles[article.id] = { status: result.summary_status, revision: ++updates.revision }
       setArticles((previous) => previous.map((item) => item.id === article.id
         ? { ...item, summary_status: result.summary_status } : item))
       refreshArticles.current()
+      return result.summary_status
     } catch {
       setRequestErrors((previous) => ({ ...previous, [article.id]: 'Could not request a summary. Please try again.' }))
     } finally {
+      summaryRequests.current.delete(article.id)
       setRequesting((previous) => ({ ...previous, [article.id]: false }))
     }
   }
@@ -272,7 +278,7 @@ function Feed({ savedView, user }) {
           const update = summaryUpdates.current.articles[item.id]
           return { ...item,
             original_opened_at: item.original_opened_at ?? originalOpens.current.get(item.id) ?? null,
-            ...(item.summary_status === 'pending' && update?.revision > requestRevision
+            ...(item.summary_status !== 'done' && update?.revision > requestRevision
               ? { summary_status: update.status } : {}),
           }
         })
@@ -365,6 +371,8 @@ function Feed({ savedView, user }) {
           </div>
           <div className="briefing-tools">
             <NewsAssistant feed={loading || error ? [] : articles} selectedDay={filters.publishedOn}
+              bookmarks={savedArticles} requestSummary={summarizeArticle} requesting={requesting}
+              onStatusChange={handleSummaryStatus}
               onOriginal={handleOriginalOpened} onShowDay={showAssistantDay} />
             <ProfileDropdown user={user} />
           </div>

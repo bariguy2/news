@@ -241,13 +241,20 @@ for recorded implementation evidence, not current runtime health.
   reader authentication dependency applies. The server assigns roles, injects
   the UTC date and optional selected day, and trims whole older turns to 12,000
   characters. Chat uses a single non-streaming Groq JSON request without tools.
-  The server validates answer, search or numbered reference before dispatch.
+  The server validates answers, searches, references and article proposals.
   `app/chat_search.py` intersects the optional category with saved categories
   and reuses the article listing with the authenticated reader and a five-card
   limit. The response includes `reply` and optional `articles`, `search` or
-  `reference`. The browser resolves positions from the last search or the feed
+  `reference` or `proposal`. The browser resolves positions from the last search or the feed
   snapshot at send time. It omits cards from chat history sent to the model.
   Only reader clicks open originals, completed summaries or the calendar.
+  The chat route cannot mutate bookmarks or summaries. Model proposals include
+  only an operation, list and up to five distinct positions. The browser binds
+  them to displayed cards and requires review before dispatch. Exact single
+  saves and summary commands bypass the model. Removals always require review.
+  The feed shares bookmark state and summary requests with chat. Pending
+  results outside the feed use ArticleProgress. The usual summary usage
+  allowance applies independently of chat. See `frontend/e2e/assistant-actions.spec.js`.
   Article summary generation retains its streaming adapter. No chat retries.
   The existing usage tracker reserves before each call with scope `chat` and
   UTC date period. Attempt metadata uses a redacted input hash. Missing usage or

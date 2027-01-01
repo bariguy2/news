@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, model_validator
 
 from app.accounts import preference_row
 from app.config import ARCHIVE_DAYS
@@ -27,6 +27,24 @@ class Reference(Intent):
     target: Literal['results', 'feed'] = 'results'
 
 
+class ArticleAction(Intent):
+    """A proposal only. The client binds positions to its own displayed cards."""
+    kind: Literal['action']
+    operation: Literal['save', 'remove', 'summarize']
+    target: Literal['results', 'feed', 'last', 'saved']
+    positions: list[Annotated[int, Field(strict=True, ge=1, le=500)]] = Field(min_length=1, max_length=5)
+
+    @model_validator(mode='after')
+    def valid_positions(self):
+        if len(set(self.positions)) != len(self.positions) or (self.target == 'last' and self.positions != [1]):
+            raise ValueError('Invalid selection')
+        return self
+
+
+class SavedArticles(Intent):
+    kind: Literal['saved']
+
+
 Term = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
@@ -43,7 +61,7 @@ class Search(Intent):
     limit: int = Field(default=5, ge=1, le=5, strict=True)
 
 
-INTENT = TypeAdapter(Annotated[Answer | Reference | Search, Field(discriminator='kind')])
+INTENT = TypeAdapter(Annotated[Answer | Reference | Search | ArticleAction | SavedArticles, Field(discriminator='kind')])
 
 
 class Card(BaseModel):
@@ -61,9 +79,14 @@ class ChatReply(BaseModel):
     articles: list[Card] | None = None
     search: Search | None = None
     reference: Reference | None = None
+    proposal: ArticleAction | SavedArticles | None = None
 
 
 def resolve(intent, account):
+    if isinstance(intent, SavedArticles):
+        return ChatReply(reply='Saved articles', proposal=intent)
+    if isinstance(intent, ArticleAction):
+        return ChatReply(reply='Review the selected articles.', proposal=intent)
     if isinstance(intent, Answer):
         return ChatReply(reply=intent.text)
     if isinstance(intent, Reference):

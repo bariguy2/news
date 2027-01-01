@@ -74,6 +74,24 @@ class ChatTests(unittest.TestCase):
             self.generate.return_value.text = bad
             self.assertEqual(self.send().status_code, 502)
 
+    def test_article_actions_return_only_bounded_proposals(self):
+        proposal = dict(kind='action', target='results', operation='save', positions=[2, 1])
+        for operation in ('save', 'remove', 'summarize'):
+            plan = dict(proposal, operation=operation)
+            self.generate.return_value.text = json.dumps(plan)
+            self.assertEqual(self.send().json(), {'reply': 'Review the selected articles.', 'proposal': plan})
+        self.generate.return_value.text = '{"kind":"saved"}'
+        self.assertEqual(self.send().json()['proposal'], {'kind': 'saved'})
+        self.assertEqual(self.client.get('/api/bookmarks').json(), [])
+
+    def test_rejects_invented_targets_and_unsafe_operations(self):
+        for extra in [dict(id=1), dict(url='https://example.com'), dict(operation='change_password'),
+                      dict(positions=[0]), dict(positions=[1, 1]), dict(positions=[1, 2, 3, 4, 5, 6]),
+                      dict(target='last', positions=[2]), dict(confirmed=True)]:
+            plan = dict(kind='action', operation='save', target='feed', positions=[1])
+            self.generate.return_value.text = json.dumps({**plan, **extra})
+            self.assertEqual(self.send().status_code, 502)
+
     def test_unsupported_dates_do_not_fall_back_to_recent_results(self):
         for plan in [dict(day='2000-01-01'), dict(start='2030-01-02', end='2030-01-01')]:
             self.generate.return_value.text = json.dumps(dict(kind='search', **plan))
